@@ -68,6 +68,19 @@ index 5c2f24c..9b3d34d 100644
 -add_subdirectory(web)
 +#link-only: add_subdirectory(web)
  DoCatalogs("x-vnd.Haiku-libbe" kits)
+diff --git a/src/libs/CMakeLists.txt b/src/libs/CMakeLists.txt
+index 82b50ab..33e72ec 100644
+--- a/src/libs/CMakeLists.txt
++++ b/src/libs/CMakeLists.txt
+@@ -2,6 +2,6 @@ add_subdirectory(agg)
+ add_subdirectory(backlight)
+ add_subdirectory(icon)
+ add_subdirectory(linprog)
+-add_subdirectory(libscan)
++#link-only: add_subdirectory(libscan)  # needs SANE
+ add_subdirectory(mapm)
+-add_subdirectory(printcups)
++#link-only: add_subdirectory(printcups)
 diff --git a/src/system/libroot2/CMakeLists.txt b/src/system/libroot2/CMakeLists.txt
 index 35412b7..9e9ef23 100644
 --- a/src/system/libroot2/CMakeLists.txt
