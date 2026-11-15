@@ -11,6 +11,9 @@
 #ifndef POWERPLAY_PLAYER_H
 #define POWERPLAY_PLAYER_H
 
+// Before MediaDefs.h: VitruvianOS's media2 tests B_HOST_IS_LENDIAN without
+// including it, and would make B_MEDIA_HOST_ENDIAN big-endian.
+#include <ByteOrder.h>
 #include <Entry.h>
 #include <Locker.h>
 #include <MediaDefs.h>

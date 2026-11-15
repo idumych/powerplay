@@ -1479,8 +1479,23 @@ PowerPlayApp::_ToggleDeskbar()
 		deskbar.RemoveItem(kDeskbarItemName);
 		return;
 	}
+#ifdef APP_VOS
+	// The meter add-on next to the app when it runs from where it was
+	// built, else the .deb's (packaging/build-deb.sh).
+	app_info info;
+	BPath path;
+	if (GetAppInfo(&info) == B_OK && BPath(&info.ref).GetParent(&path) == B_OK)
+		path.Append("obj/PowerPlayDeskbar");
+	if (!BEntry(path.Path()).Exists())
+		path.SetTo("/system/add-ons/PowerPlay/PowerPlayDeskbar");
+	entry_ref ref;
+	status_t status = get_ref_for_path(path.Path(), &ref);
+	if (status == B_OK)
+		status = deskbar.AddItem(&ref);
+#else
 	DeskbarVU meter;
 	status_t status = deskbar.AddItem(&meter);
+#endif
 	if (status != B_OK) {
 		BString text;
 		text.SetToFormat("PowerPlay couldn't add its meter to the Deskbar."

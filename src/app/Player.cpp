@@ -25,6 +25,13 @@ static const int32 kCacheSlots = 32;
 static const int32 kLookahead = 12;
 static const size_t kOutputFrames = 1024;
 
+#ifdef APP_VOS
+// media2's default seek is accurate: it lands on the frame asked for.
+static const int32 kSeekFlags = 0;
+#else
+static const int32 kSeekFlags = B_MEDIA_SEEK_CLOSEST_BACKWARD;
+#endif
+
 
 Player::Player()
 	:
@@ -121,8 +128,14 @@ Player::Open(const entry_ref& ref, bool atEnd)
 		output.format = media_raw_audio_format::B_AUDIO_FLOAT;
 		output.byte_order = B_MEDIA_HOST_ENDIAN;
 		output.buffer_size = kOutputFrames * 2 * sizeof(float);
+#ifdef APP_VOS
+		BMediaFormat outputFormat(output);
+		BSoundPlayer* soundPlayer = new BSoundPlayer(&outputFormat, kAppName,
+			&_PlayBuffer, NULL, this);
+#else
 		BSoundPlayer* soundPlayer = new BSoundPlayer(&output, kAppName,
 			&_PlayBuffer, NULL, this);
+#endif
 		status = soundPlayer->InitCheck();
 		if (status != B_OK) {
 			delete soundPlayer;
@@ -134,10 +147,17 @@ Player::Open(const entry_ref& ref, bool atEnd)
 		fOutputRate = decoded.frame_rate;
 	}
 
-	media_file_format fileFormat;
 	BString formatName;
+#ifdef APP_VOS
+	// media2 doesn't name the container: the file's extension does
+	const char* dot = strrchr(ref.name, '.');
+	if (dot != NULL && dot[1] != '\0' && strchr(dot, '/') == NULL)
+		formatName = dot + 1;
+#else
+	media_file_format fileFormat;
 	if (file->GetFileFormatInfo(&fileFormat) == B_OK)
 		formatName = fileFormat.short_name;
+#endif
 
 	// The bit rate: the encoder's, or the file's size over its length
 	int32 bitrate = 0;
@@ -539,7 +559,7 @@ Player::_DecodeChunk(int64 chunk, float* into)
 		// Not where the stream is: seek (to the closest frame before,
 		// then read forward to the one we want).
 		int64 frame = target;
-		if (fTrack->SeekToFrame(&frame, B_MEDIA_SEEK_CLOSEST_BACKWARD)
+		if (fTrack->SeekToFrame(&frame, kSeekFlags)
 				!= B_OK) {
 			frame = target;
 			fTrack->SeekToFrame(&frame);

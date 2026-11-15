@@ -58,8 +58,12 @@ status_t
 DeskbarVU::Archive(BMessage* archive, bool deep) const
 {
 	status_t status = VUView::Archive(archive, deep);
+#ifndef APP_VOS
+	// On VitruvianOS the meter is an add-on of its own (below), which
+	// Deskbar has loaded already: the app can't be loaded as one.
 	if (status == B_OK)
 		status = archive->AddString("add_on", kAppSignature);
+#endif
 	if (status == B_OK)
 		status = archive->AddString("class", "DeskbarVU");
 	return status;
@@ -185,3 +189,14 @@ DeskbarVU::_ShowMenu(BPoint where)
 	menu->SetAsyncAutoDestruct(true);
 	menu->Go(where, true, true, true);
 }
+
+
+#ifdef APP_VOS
+// The add-on's entry point (obj/PowerPlayDeskbar, packaged in
+// /system/add-ons/PowerPlay): BDeskbar::AddItem(entry_ref*) loads it.
+extern "C" _EXPORT BView*
+instantiate_deskbar_item(float maxWidth, float maxHeight)
+{
+	return new DeskbarVU();
+}
+#endif

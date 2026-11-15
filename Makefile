@@ -12,7 +12,9 @@
 #   - CXXFLAGS/LDFLAGS from the command line ADD to ours (override +=);
 #   - COSMOE_ROOT selects the Cosmoe install;
 #   - HAIKU_CROSS=1 (with tools/haiku-arm64's env.sh sourced) cross-compiles for
-#     Haiku arm64.
+#     Haiku arm64;
+#   - with pkg-config's vos (VitruvianOS, or tools/vos-sdk's env.sh) it builds for
+#     VitruvianOS, with media2 (packaging/build-deb.sh makes the .deb).
 
 NAME     := PowerPlay
 RDEF     := PowerPlay.rdef
@@ -21,6 +23,9 @@ CXXFLAGS ?= -O2 -g
 override CXXFLAGS += -std=c++17 -Wall -Wno-multichar
 UNAME    := $(shell uname -s)
 COSMOE_ROOT ?= /usr
+ifeq ($(HAIKU_CROSS)$(filter Haiku,$(UNAME)),)
+VOS := $(shell pkg-config --exists vos 2>/dev/null && echo 1)
+endif
 
 # All .cpp files, with their directories. Header dirs go in INCLUDES.
 CORE_SRCS := src/core/VUMeter.cpp src/core/PlayHead.cpp src/core/Playlist.cpp \
@@ -58,6 +63,22 @@ else ifeq ($(UNAME),Haiku)
                   $(APP_LIBS)
   INSTALL_DIR  := $(shell finddir B_USER_NONPACKAGED_DIRECTORY)/apps
   RESOURCES     = rc -o obj/$(NAME).rsrc $(RDEF) && xres -o $@ obj/$(NAME).rsrc
+else ifneq ($(VOS),)
+  # VitruvianOS: the Haiku API on Linux, with media2 for the Media Kit
+  PLATFORM     := VOS
+  override CXXFLAGS += $(shell pkg-config --cflags vos) -DAPP_VOS -fPIC \
+                 -Wno-deprecated-copy
+  # --export-dynamic, as Haiku links apps: Deskbar instantiates the meter
+  # replicant from the app
+  LIBS         := $(shell pkg-config --libs vos) -ltracker -ltranslation \
+                  -lmedia2 -lz -Wl,--export-dynamic
+  INSTALL_DIR  := $(HOME)/config/non-packaged/apps
+  # V\OS keeps the signature both as resources and as attributes; its
+  # resource tools need absolute paths (build-deb.sh ships the attributes,
+  # which dpkg doesn't keep).
+  RESOURCES     = rc -o $(CURDIR)/obj/$(NAME).rsrc $(CURDIR)/$(RDEF) \
+                  && xres -o $(CURDIR)/$@ $(CURDIR)/obj/$(NAME).rsrc \
+                  && resattr -O -o $(CURDIR)/$@ $(CURDIR)/obj/$(NAME).rsrc
 else ifneq ($(wildcard $(COSMOE_ROOT)/include/os/app/Application.h),)
   # Plain Linux with Cosmoe (the Haiku API as a library on X11/Wayland)
   PLATFORM    := Cosmoe
@@ -87,11 +108,25 @@ endif
 
 OBJS := $(patsubst %.cpp,obj/%.o,$(SRCS))
 
+ifeq ($(PLATFORM),VOS)
+all: check-platform $(NAME) obj/PowerPlayDeskbar
+
+# The Deskbar meter, an add-on of its own (/system/add-ons/PowerPlay):
+# V\OS's Deskbar can't load the app as one. --no-undefined: a missing
+# symbol fails here, not in Deskbar.
+obj/PowerPlayDeskbar: src/app/DeskbarVU.cpp src/app/VUView.cpp \
+		src/core/VUMeter.cpp $(wildcard src/app/*.h src/core/*.h)
+	@mkdir -p obj
+	$(CXX) $(CXXFLAGS) -shared -o $@ src/app/DeskbarVU.cpp \
+		src/app/VUView.cpp src/core/VUMeter.cpp $(LDFLAGS) -Wl,--no-undefined \
+		$(shell pkg-config --libs vos)
+else
 all: check-platform $(NAME)
+endif
 
 check-platform:
 ifeq ($(PLATFORM),none)
-	@echo "$(NAME) needs Haiku, or Linux with Cosmoe."
+	@echo "$(NAME) needs Haiku, VitruvianOS, or Linux with Cosmoe."
 	@echo "Linux: Cosmoe installed under COSMOE_ROOT=$(COSMOE_ROOT)."
 	@false
 endif
