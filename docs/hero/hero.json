@@ -1,0 +1,14 @@
+{
+  "name": "PowerPlay",
+  "title": ["Play it back,", "SoundPlay style."],
+  "subtitle": ["An audio player for Haiku and Linux, with a Deskbar", "VU meter, a Library and Winamp 2.x skins."],
+  "chips": [["Haiku", ".hpkg"], ["Renku OS", ".hpkg"], ["VitruvianOS", ".deb"], ["Linux", "AppImage"]],
+  "footer": "10-band EQ  ·  VU meter  ·  Winamp skins",
+  "style": "beos",
+  "cards": [
+    {"path": "../screenshots/haiku-library.png", "caption": "Library", "crop": [0, 22, 752, 518], "x": 585, "y": 46, "width": 330, "angle": 3},
+    {"path": "../screenshots/linux-powerplay.png", "caption": "PowerPlay · Linux", "x": 900, "y": 28, "width": 340, "angle": -4},
+    {"path": "../screenshots/haiku-powerplay.png", "caption": "Deskbar VU meter · Haiku", "crop": [70, 0, 717, 410], "x": 600, "y": 330, "width": 340, "angle": -2},
+    {"path": "../screenshots/skin-power-station.png", "caption": "Winamp skin", "x": 1010, "y": 230, "width": 200, "angle": 3}
+  ]
+}

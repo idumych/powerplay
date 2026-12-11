@@ -1,5 +1,7 @@
 # PowerPlay
 
+![PowerPlay: Play it back, SoundPlay style. Screenshots of the Library, the controller, playlist and equalizer on Linux, the Deskbar VU meter on Haiku and a Winamp skin](docs/hero.png)
+
 An audio player for Haiku and Linux in the spirit of SoundPlay: a compact
 controller with variable-speed and backwards playback, a playlist, a 10-band
 equalizer, and a small analog VU meter that can sit in the Deskbar (or the
