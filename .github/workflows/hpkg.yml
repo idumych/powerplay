@@ -1,0 +1,56 @@
+# The .hpkgs: x86_64 built in a Haiku R1/beta6 VM (installs on Renku too),
+# arm64 cross-built against Renku OS's arm64 packages. Started by hand for a
+# release, never by a tag: the release attaches only the files that were tested.
+name: hpkg
+
+on:
+  workflow_dispatch:
+
+jobs:
+  x86_64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cross-platform-actions/action@v1.6.0
+        with:
+          operating_system: haiku
+          version: r1beta6
+          architecture: x86-64
+          memory: 4G
+          cpu_count: 4
+          shell: bash
+          run: |
+            pkgman install -y gcc make haiku_devel zlib_devel
+            sh packaging/build-hpkg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hpkg-x86_64
+          path: '*-x86_64.hpkg'
+          if-no-files-found: error
+
+  renku-arm64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flex bison texinfo zlib1g-dev libzstd-dev \
+            autoconf automake libtool python3
+      # The cross gcc and sysroot take ~20 minutes to make; make-sysroot.sh
+      # updates a restored one when Renku's arm64 repository has moved on
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/haiku-arm64
+          key: haiku-arm64-${{ hashFiles('tools/haiku-arm64/make-sysroot.sh') }}
+      - name: Sysroot
+        run: sh tools/haiku-arm64/make-sysroot.sh ~/.cache/haiku-arm64
+      - name: Package
+        run: |
+          . ~/.cache/haiku-arm64/env.sh
+          sh packaging/build-hpkg-arm64.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hpkg-arm64
+          path: '*-arm64.hpkg'
+          if-no-files-found: error
