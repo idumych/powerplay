@@ -1,14 +1,91 @@
 {
   "name": "PowerPlay",
-  "title": ["Play it back,", "SoundPlay style."],
-  "subtitle": ["An audio player for Haiku and Linux, with a Deskbar", "VU meter, a Library and Winamp 2.x skins."],
-  "chips": [["Haiku", ".hpkg"], ["Renku OS", ".hpkg"], ["VitruvianOS", ".deb"], ["Linux", "AppImage"]],
-  "footer": "10-band EQ  ·  VU meter  ·  Winamp skins",
+  "title": [
+    "Play it back,",
+    "SoundPlay style."
+  ],
+  "subtitle": [
+    "An audio player and Internet radio for Haiku and Linux,",
+    "with stations as files and a Deskbar VU meter."
+  ],
+  "chips": [
+    [
+      "Haiku",
+      ".hpkg"
+    ],
+    [
+      "Renku OS",
+      ".hpkg"
+    ],
+    [
+      "VitruvianOS",
+      ".deb"
+    ],
+    [
+      "Linux",
+      "AppImage"
+    ]
+  ],
+  "footer": "Internet radio  ·  10-band EQ  ·  Winamp skins",
   "style": "beos",
   "cards": [
-    {"path": "../screenshots/haiku-library.png", "caption": "Library", "crop": [0, 22, 752, 518], "x": 585, "y": 46, "width": 330, "angle": 3},
-    {"path": "../screenshots/linux-powerplay.png", "caption": "PowerPlay · Linux", "x": 900, "y": 28, "width": 340, "angle": -4},
-    {"path": "../screenshots/haiku-powerplay.png", "caption": "Deskbar VU meter · Haiku", "crop": [70, 0, 717, 410], "x": 600, "y": 330, "width": 340, "angle": -2},
-    {"path": "../screenshots/skin-power-station.png", "caption": "Winamp skin", "x": 1010, "y": 230, "width": 200, "angle": 3}
+    {
+      "path": "../screenshots/haiku-library.png",
+      "caption": "Library",
+      "crop": [
+        0,
+        22,
+        752,
+        518
+      ],
+      "x": 585,
+      "y": 40,
+      "width": 300,
+      "angle": 3
+    },
+    {
+      "path": "../screenshots/haiku-somafm-stations.png",
+      "caption": "Stations are files",
+      "x": 860,
+      "y": 36,
+      "width": 330,
+      "angle": -3
+    },
+    {
+      "path": "../screenshots/haiku-radio-menu.png",
+      "caption": "Radio menu",
+      "crop": [
+        95,
+        62,
+        480,
+        480
+      ],
+      "x": 1010,
+      "y": 165,
+      "width": 240,
+      "angle": 3
+    },
+    {
+      "path": "../screenshots/haiku-tour.png",
+      "caption": "What's new",
+      "x": 590,
+      "y": 300,
+      "width": 290,
+      "angle": -2,
+      "crop": [
+        0,
+        0,
+        428,
+        335
+      ]
+    },
+    {
+      "path": "../screenshots/haiku-station-playing.png",
+      "caption": "Playing a station",
+      "x": 905,
+      "y": 455,
+      "width": 290,
+      "angle": 1
+    }
   ]
 }

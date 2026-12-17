@@ -1,17 +1,33 @@
 # PowerPlay
 
-![PowerPlay: Play it back, SoundPlay style. Screenshots of the Library, the controller, playlist and equalizer on Linux, the Deskbar VU meter on Haiku and a Winamp skin](docs/hero.png)
+![PowerPlay: Play it back, SoundPlay style. Screenshots of the Library window, SomaFM stations in Tracker, the Radio menu, the What's new tour and the controller playing a station, on Haiku](docs/hero.png)
 
-An audio player for Haiku and Linux in the spirit of SoundPlay: a compact
-controller with variable-speed and backwards playback, a playlist, a 10-band
-equalizer, and a small analog VU meter that can sit in the Deskbar (or the
-desktop's tray on Linux). It can instead show a Library window, a music
-library in columns, or wear classic Winamp 2.x skins, with their equalizer
-and playlist windows.
+**An audio player and Internet radio for [Haiku](https://www.haiku-os.org)
+and [Renku OS](https://github.com/RenkuOS), Linux through
+[Hokku](https://github.com/idumych/hokku), and
+[VitruvianOS](https://v-os.dev), a BeOS-like OS based on Linux.**
+
+An audio player in the spirit of SoundPlay: a compact controller with
+variable-speed and backwards playback, a playlist, a 10-band equalizer, and
+a small analog VU meter that can sit in the Deskbar (or the desktop's tray on
+Linux). It can instead show a Library window, a music library in columns, or
+wear classic Winamp 2.x skins, with their equalizer and playlist windows.
+
+It also plays Internet radio, and keeps it the BeOS way: a station is a
+file with attributes, the Radio menu is a query, and every song heard is a
+file a query can find.
+
+> **[Download PowerPlay 0.2.0](https://github.com/idumych/powerplay/releases/tag/v0.2.0)**
+> for Haiku R1/beta6 and Renku OS (`pkgman install ./powerplay-0.2.0-1-x86_64.hpkg`),
+> Linux (`chmod +x PowerPlay-0.2.0-x86_64.AppImage`, or `-aarch64`) and
+> VitruvianOS (`sudo apt install ./powerplay_0.2.0-1_amd64.deb`, or `_arm64`).
+> Internet radio, stations and the tour are new and **not in a release
+> yet**: build from source to try them. See [Status](#status).
 
 PowerPlay is a new program inspired by SoundPlay, the BeOS player by Marco
-Nelissen. It shares no code, images or text with it; the controller's and
-meter's look was measured from screenshots.
+Nelissen. It shares no code, images or text with it, and is **not affiliated
+with or endorsed by** its author; the controller's and meter's look was
+measured from screenshots. It follows the Haiku Human Interface Guidelines.
 
 ## Screenshots
 
@@ -35,6 +51,18 @@ takes on the system's look, here with the
 
 ![The Library window with the Gonx look](docs/screenshots/haiku-library-gonx.png)
 
+### Radio
+
+Taken on Haiku R1/beta6 in a VM, except the last one, on Linux.
+
+| ![SomaFM's channels as station files in Tracker](docs/screenshots/haiku-somafm-stations.png) | ![The Radio menu, with a submenu per genre](docs/screenshots/haiku-radio-menu.png) |
+|---|---|
+| **Stations are files**: SomaFM's channels in Tracker, with their genres as a column | **The Radio menu**: recently played, then a submenu per genre, built from a query |
+| ![The controller playing a station, with the song's title](docs/screenshots/haiku-station-playing.png) | ![The song's title beside the meter in the Deskbar](docs/screenshots/haiku-deskbar-ticker.png) ![The title as a tooltip on a vertical Deskbar](docs/screenshots/haiku-deskbar-tooltip.png) |
+| **Playing a station**: the song's title, from the station | **The title in the Deskbar**: scrolling beside the needles, or as a tooltip on a vertical Deskbar |
+| ![The What's new tour](docs/screenshots/haiku-tour.png) | ![The What's new tour on Linux](docs/screenshots/linux-tour.png) |
+| **What's new**: a short tour at first launch | **The same on Linux** |
+
 ### Winamp skins
 
 <img src="docs/screenshots/skin-power-station.png" alt="The Power Station skin" align="left" hspace="8">
@@ -56,6 +84,8 @@ authors' work and don't come with PowerPlay.
 
 ## Features
 
+**Playing**
+
 - Plays what the Media Kit can decode (on Haiku MP3, WAV, FLAC, Ogg…;
   on Linux MP3, WAV, FLAC and Ogg Vorbis), at any speed
   from -400% to +400%: backwards too, smoothly, with cubic interpolation.
@@ -68,10 +98,38 @@ authors' work and don't come with PowerPlay.
 - VU meter in the window, in the Deskbar on Haiku (click it for play
   controls), and on Linux in Hokku's Deskbar or as two tray icons, one per
   needle. "Lively needles" (on by default) follow the beat; turned off
-  they're a classic VU (300 ms, 0 VU = -18 dBFS RMS).
+  they're a classic VU (300 ms, 0 VU = -18 dBFS RMS). It can also show the
+  song's title.
 - Winamp 2.x skins: main window, equalizer and playlist; double size; skins
   without an equalizer or playlist borrow Power Station's.
-- Scripting with `hey` (below).
+
+**Radio**
+
+- Internet radio and remote files: Radio ▸ Open URL…, links in `.m3u` and
+  `.pls` playlists, URLs on the command line, and links dragged from a web
+  browser.
+- A live stream shows the song playing, as the station sends it. Remote
+  files are downloaded first, then play like local ones, with seeking and
+  reverse.
+- Stations are files, with their URL, genre and bit rate as attributes and
+  the song playing now on the file, shown as columns in Tracker. Web
+  bookmark files play too.
+- The Radio menu is built from a query for station files: recently played,
+  then a submenu per genre.
+- Save as station, or drag the title from the window to the Desktop or a
+  Tracker window, to make a station file.
+- Get SomaFM channels makes a station file for each of SomaFM's channels,
+  sorted by genre.
+- Every song heard is logged as a file (artist, title, station, time), so a
+  query finds what played yesterday.
+- Record stream saves what a station plays, a file per song, tagged with its
+  artist and title.
+
+**Other**
+
+- Scripting with `hey` (below): what's playing, the meter's levels, playing
+  a URL.
+- A short tour of what's new at first launch (File ▸ What's new…).
 
 ## Looks and skins
 
@@ -101,12 +159,72 @@ or Double size in the menu) draws the skin at twice its size. The keys are
 Winamp's: z previous, x play, c pause, v stop, b next. Shaped skins
 (region.txt) are drawn square.
 
+## Radio
+
+Radio ▸ Open URL… (Command+U) plays a stream or a remote file from its URL,
+as do `PowerPlay https://…` on the command line, a link dragged from a web
+browser, and `http://` and `https://` lines in `.m3u` and `.pls` playlists.
+
+A live stream shows the song the station says is playing. There is no
+seeking or reverse while it's live; Pause disconnects and Play connects
+again. A remote file (one with a length) is downloaded first, then plays
+like a local one, with seeking and reverse.
+
+**Stations.** Radio ▸ Save as station saves the station playing as a file
+in `~/config/settings/PowerPlay/Stations`; dragging the title at the top of
+the window to the Desktop or a Tracker window makes one there. A station
+file (type `application/x-vnd.PowerPlay-station`) keeps its URL in
+`META:url`, its genre in `Media:Genre` and its bit rate in `Audio:Bitrate`;
+while it plays, `Audio:Artist` and `Media:Title` follow the song, and "Last
+played" is set. Tracker shows these as columns, and edits them. Station
+files can live anywhere: the Radio menu queries for them each time it
+opens, with the ten played last under Recently played, then a submenu per
+genre. Radio ▸ Show stations opens the stations folder. Double-clicking a
+station plays it, and a Web bookmark file dropped on PowerPlay plays too.
+
+Radio ▸ Get SomaFM channels makes a station file for each of
+[SomaFM](https://somafm.com)'s channels, in a SomaFM folder among the
+stations; fetching again brings them up to date.
+
+**Songs heard.** Every song a station plays is logged as a file in
+`~/config/settings/PowerPlay/Heard`, with its artist, title, station and the
+time it was heard as attributes, so a query finds them. The last 1000 are
+kept.
+
+**Recording.** Radio ▸ Record stream, while a station plays, saves it to
+`~/Radio recordings`, a file per song named after it, with its artist and
+title as attributes.
+
+**In the Deskbar.** Settings ▸ Show song title in Deskbar scrolls the
+song's title beside the meter's needles; on a Deskbar down the side of the
+screen there's no room, so the title shows as a tooltip on the meter
+instead.
+
+On Linux the settings folders are under `~/.config/cosmoe/PowerPlay`
+instead of `~/config/settings/PowerPlay`.
+
+## Status
+
+| Part | State |
+|---|---|
+| Playback, playlist, equalizer, VU meter, Library, Winamp skins | Released in 0.2.0; see its release notes' "Tested" section |
+| Internet radio, remote files, stations, Radio menu, songs heard, recording, Deskbar title, scripting, tour | Not released yet. Tried on Haiku R1/beta6 x86_64 in a VM, and on Linux x86_64 under Xvfb against a Hokku built locally |
+| The same on Linux aarch64, Renku OS and VitruvianOS | Not tested |
+
+**Known limits.** Radio needs HTTP and streaming support from the system:
+on Haiku and Renku the network kit (netservices2); on Linux Hokku's new
+streaming Media Kit, which isn't published yet, so an AppImage with radio
+can't be built from public sources yet. Whether the AppImage will bundle
+OpenSSL for `https://` streams isn't checked yet. Shaped Winamp skins
+(region.txt) are drawn square.
+
 ## Platforms
 
 | Platform | Package | State |
 |---|---|---|
-| Haiku R1/beta6 x86_64 (also Renku OS) | `.hpkg` | see the release notes' "Tested" section |
-| Linux x86_64 and aarch64 (glibc 2.39+) | AppImage, built with [Hokku](https://github.com/idumych/hokku) | see the release notes' "Tested" section |
+| Haiku R1/beta6 x86_64 (also Renku OS) | `.hpkg` | 0.2.0 tested (release notes); radio tried in a VM, unreleased |
+| Linux x86_64 and aarch64 (glibc 2.39+) | AppImage, built with [Hokku](https://github.com/idumych/hokku) | 0.2.0 tested (release notes); radio tried on x86_64 under Xvfb, needs Hokku's streaming Media Kit (not yet published) |
+| VitruvianOS amd64 and arm64 | `.deb` | 0.2.0 built as a special build; stations build, but radio plays through V\OS's own Media Kit and is untested. Record stream and Get SomaFM channels aren't there yet |
 
 Haiku arm64 isn't built: Haiku's arm64 builds don't have the Media Kit yet
 (no libmedia or media server as of hrev60314), which PowerPlay plays through.
@@ -123,6 +241,10 @@ Hokku: `make COSMOE_ROOT=/usr/local`. Host tests on any system: `make test`.
 (`left=0.3981 right=0.3981 playing=1` for a -20 dBFS sine; 0.708 is 0 VU, which is
 -18 dBFS RMS, and 1.0 the right end of the scale, +3 VU). `hey PowerPlay get
 Status` gives the playlist entry, speed, position and length.
+
+`hey PowerPlay get Title` returns what's playing: a station's
+"Artist - Title", or the file's name. `hey PowerPlay get URL` returns the
+stream playing, and `hey PowerPlay set URL to https://…` plays one.
 
 ## Licence
 
