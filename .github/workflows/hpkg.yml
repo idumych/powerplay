@@ -38,13 +38,23 @@ jobs:
           sudo apt-get install -y flex bison texinfo zlib1g-dev libzstd-dev \
             autoconf automake libtool python3
       # The cross gcc and sysroot take ~20 minutes to make; make-sysroot.sh
-      # updates a restored one when Renku's arm64 repository has moved on
-      - uses: actions/cache@v4
+      # updates a restored one when Renku's arm64 repository has moved on.
+      # Restored and saved apart from the job's end, so a failed package
+      # step still keeps them.
+      - name: Restore sysroot
+        id: sysroot
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/haiku-arm64
           key: haiku-arm64-${{ hashFiles('tools/haiku-arm64/make-sysroot.sh') }}
       - name: Sysroot
         run: sh tools/haiku-arm64/make-sysroot.sh ~/.cache/haiku-arm64
+      - name: Save sysroot
+        if: steps.sysroot.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/haiku-arm64
+          key: ${{ steps.sysroot.outputs.cache-primary-key }}
       - name: Package
         run: |
           . ~/.cache/haiku-arm64/env.sh

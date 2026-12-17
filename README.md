@@ -17,12 +17,12 @@ It also plays Internet radio, and keeps it the BeOS way: a station is a
 file with attributes, the Radio menu is a query, and every song heard is a
 file a query can find.
 
-> **[Download PowerPlay 0.2.0](https://github.com/idumych/powerplay/releases/tag/v0.2.0)**
-> for Haiku R1/beta6 and Renku OS (`pkgman install ./powerplay-0.2.0-1-x86_64.hpkg`),
-> Linux (`chmod +x PowerPlay-0.2.0-x86_64.AppImage`, or `-aarch64`) and
-> VitruvianOS (`sudo apt install ./powerplay_0.2.0-1_amd64.deb`, or `_arm64`).
-> Internet radio, stations and the tour are new and **not in a release
-> yet**: build from source to try them. See [Status](#status).
+> **[Download PowerPlay 0.3.0](https://github.com/idumych/powerplay/releases/tag/v0.3.0)**
+> for Haiku R1/beta6 and Renku OS (`pkgman install ./powerplay-0.3.0-1-x86_64.hpkg`,
+> or `-arm64` on Renku OS arm64), Linux (`chmod +x PowerPlay-0.3.0-x86_64.AppImage`,
+> or `-aarch64`) and VitruvianOS (`sudo apt install ./powerplay_0.3.0-1_amd64.deb`,
+> or `_arm64`). New in 0.3.0: Internet radio, stations as files, and a tour of
+> them. See [Status](#status).
 
 PowerPlay is a new program inspired by SoundPlay, the BeOS player by Marco
 Nelissen. It shares no code, images or text with it, and is **not affiliated
@@ -207,28 +207,27 @@ instead of `~/config/settings/PowerPlay`.
 
 | Part | State |
 |---|---|
-| Playback, playlist, equalizer, VU meter, Library, Winamp skins | Released in 0.2.0; see its release notes' "Tested" section |
-| Internet radio, remote files, stations, Radio menu, songs heard, recording, Deskbar title, scripting, tour | Not released yet. Tried on Haiku R1/beta6 x86_64 in a VM, and on Linux x86_64 under Xvfb against a Hokku built locally |
-| The same on Linux aarch64, Renku OS and VitruvianOS | Not tested |
+| Playback, playlist, equalizer, VU meter, Library, Winamp skins | Tested in 0.3.0 on every platform below (release notes, "Tested") |
+| Internet radio with station titles, stations, Radio menu, SomaFM channels, scripting | Tested in 0.3.0 on Haiku R1/beta6 x86_64 and Linux x86_64 |
+| Songs heard, recording, Deskbar title, dragging stations in and out, the tour | Tried on Haiku R1/beta6 x86_64 and Linux x86_64 while they were made; not part of the release checks |
 
-**Known limits.** Radio needs HTTP and streaming support from the system:
-on Haiku and Renku the network kit (netservices2); on Linux Hokku's new
-streaming Media Kit, which isn't published yet, so an AppImage with radio
-can't be built from public sources yet. Whether the AppImage will bundle
-OpenSSL for `https://` streams isn't checked yet. Shaped Winamp skins
-(region.txt) are drawn square.
+**Known limits.**
+- **VitruvianOS:** radio plays through V\OS's own Media Kit, without station titles, and Record stream and Get SomaFM channels aren't there. Its file system has no queries yet, so the Radio menu lists the stations folder's stations only.
+- **IPv6:** a station whose name resolves to an IPv6 address first can't be reached on a network without IPv6. The system's HTTP code tries only the first address.
+- **Remote files:** these are fetched whole before they play, and refused above 500 MB.
+- **Skins:** shaped Winamp skins (region.txt) are drawn square.
 
 ## Platforms
 
 | Platform | Package | State |
 |---|---|---|
-| Haiku R1/beta6 x86_64 (also Renku OS) | `.hpkg` | 0.2.0 tested (release notes); radio tried in a VM, unreleased |
-| Linux x86_64 and aarch64 (glibc 2.39+) | AppImage, built with [Hokku](https://github.com/idumych/hokku) | 0.2.0 tested (release notes); radio tried on x86_64 under Xvfb, needs Hokku's streaming Media Kit (not yet published) |
-| VitruvianOS amd64 and arm64 | `.deb` | 0.2.0 built as a special build; stations build, but radio plays through V\OS's own Media Kit and is untested. Record stream and Get SomaFM channels aren't there yet |
+| Haiku R1/beta6 x86_64 (also Renku OS) | `.hpkg` | 0.3.0 tested |
+| Renku OS arm64 | `.hpkg` | 0.3.0 tested on Renku's arm64 nightly in emulated QEMU |
+| Linux x86_64 and aarch64 (glibc 2.39+) | AppImage, built with [Hokku](https://github.com/idumych/hokku) | 0.3.0 tested on x86_64; aarch64 started under X11 and Wayland in CI |
+| VitruvianOS amd64 and arm64 | `.deb` | 0.3.0 tested on VitruvianOS 0.7.0 (arm64 in emulated QEMU) |
 
-Haiku arm64 isn't built: Haiku's arm64 builds don't have the Media Kit yet
-(no libmedia or media server as of hrev60314), which PowerPlay plays through.
-Linux on arm64 is covered by the aarch64 AppImage.
+All packages are built in GitHub Actions: the x86_64 `.hpkg` in a Haiku R1/beta6 VM, the
+arm64 one cross-built against Renku OS's arm64 packages.
 
 ## Building
 

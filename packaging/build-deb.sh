@@ -13,10 +13,9 @@ ROOT=$(pwd)
 . ./haiku-app.env
 
 ARCH=$(dpkg --print-architecture 2>/dev/null || echo amd64)
-# Built against VitruvianOS 0.6.3: media2's classes changed after 0.6.2. The
-# Haiku API is C++ and V\OS is pre-1.0, so class layouts may change in 0.7:
-# require a rebuild then.
-VOS_DEPENDS="vos (>= 0.6.3), vos (<< 0.7~)"
+# Built against VitruvianOS 0.7.0. The BeAPI is C++ and V\OS is pre-1.0,
+# so class layouts may change in 0.8: require a rebuild then.
+VOS_DEPENDS="vos (>= 0.7.0), vos (<< 0.8~)"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}"
 
 BUILD="$ROOT/obj/deb"
@@ -53,7 +52,10 @@ ln -s "/system/apps/$APP_NAME" "$PKG/usr/bin/$APP_CMD"
 STAGE="$BUILD/attrs"
 mkdir -p "$STAGE/system/apps"
 : > "$STAGE/system/apps/$APP_NAME"
-resattr -O -o "$STAGE/system/apps/$APP_NAME" "$RSRC"
+# only the app's own .rdef: resattr stops on unnamed resources (icon artwork
+# included by ID), and every attribute has to fit in one ext4 inode
+rc -I "$(dirname "$RDEF")" -o "$BUILD/attrs.rsrc" "$RDEF"
+resattr -O -o "$STAGE/system/apps/$APP_NAME" "$BUILD/attrs.rsrc"
 # BEOS:TYPE as mimeset would set it: 'MIMS' (little-endian) + NUL-terminated value
 TYPE_HEX=534d494d$(printf '%s' application/x-vnd.Be-elfexecutable | od -A n -t x1 | tr -d ' \n')00
 python3 -c 'import os,sys; os.setxattr(sys.argv[1], "user.beos.BEOS:TYPE", bytes.fromhex(sys.argv[2]))' \
