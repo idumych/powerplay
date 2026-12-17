@@ -15,10 +15,24 @@
 enum {
 	// Playback commands, from the window, the Deskbar meter or scripts
 	kMsgOpen			= 'Open',
+	kMsgOpenUrl			= 'OUrl',	// "url": string; without, asks for one
 	kMsgPlayPause		= 'PlPs',
 	kMsgStop			= 'Stop',
 	kMsgShowWindow		= 'Show',
 	kMsgPlaybackEnded	= 'PEnd',	// posted by the player at end of file
+	kMsgStreamTitle		= 'StTi',	// "stream": pointer, "title": string
+	kMsgUrlFetched		= 'UFet',	// from FetchUrl()
+	kMsgPlayStation		= 'PlSt',	// "path": a station file
+	kMsgSaveStation		= 'SvSt',	// optional "directory" ref and "name"
+									// (a drag's B_COPY_TARGET)
+	kMsgShowStations	= 'ShSt',
+	kMsgToggleRecord	= 'Rcrd',
+	kMsgToggleDeskbarTitle = 'DbTi',
+	kMsgShowTour		= 'Tour',
+	kMsgGetSomaFM		= 'Soma',
+	kMsgSomaFMDone		= 'SomD',	// "count", "error": int32
+	kMsgTourDone		= 'TDon',	// "don't show": bool
+	kMsgTourDeskbar		= 'TDsb',	// the meter, with the title, in Deskbar
 										// ("backwards": bool)
 	kMsgReverse			= 'Rvrs',	// play backwards
 	kMsgNext			= 'Next',

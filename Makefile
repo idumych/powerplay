@@ -29,7 +29,7 @@ endif
 
 # All .cpp files, with their directories. Header dirs go in INCLUDES.
 CORE_SRCS := src/core/VUMeter.cpp src/core/PlayHead.cpp src/core/Playlist.cpp \
-             src/core/Equalizer.cpp \
+             src/core/Equalizer.cpp src/core/Icy.cpp \
              src/core/Archive.cpp src/core/WinampSkin.cpp src/core/AudioTags.cpp
 SRCS     := $(CORE_SRCS) src/app/App.cpp src/app/Controls.cpp \
             src/app/DeskbarVU.cpp src/app/EqualizerWindow.cpp \
@@ -37,7 +37,8 @@ SRCS     := $(CORE_SRCS) src/app/App.cpp src/app/Controls.cpp \
             src/app/Player.cpp src/app/PlayerWindow.cpp \
             src/app/PlaylistWindow.cpp src/app/SkinPanels.cpp \
             src/app/SkinWindow.cpp \
-            src/app/Skins.cpp src/app/VUView.cpp
+            src/app/Skins.cpp src/app/Stations.cpp src/app/TourWindow.cpp \
+            src/app/UrlWindow.cpp src/app/VUView.cpp
 INCLUDES := src/core src/app
 # Libraries beyond the Haiku API (same on every platform), e.g. -lsqlite3 -lcrypto.
 # (BColumnListView is a static library on Haiku, in libbe in Hokku.)
@@ -54,13 +55,23 @@ ifneq ($(HAIKU_CROSS),)
   PLATFORM     := Haiku
   override CXXFLAGS += $(HAIKU_CROSS_CFLAGS)
   override LDFLAGS  += $(HAIKU_CROSS_LDFLAGS)
+  SRCS         += src/app/HttpStream.cpp
+  override CXXFLAGS += \
+                 -I$(HAIKU_ARM64_SYSROOT)/develop/headers/private/netservices2
+  override CXXFLAGS += \
+                 -I$(HAIKU_ARM64_SYSROOT)/develop/headers/private/shared
   LIBS         := -lbe -ltracker -ltranslation -lnetwork -lcolumnlistview \
-                  $(APP_LIBS)
+                  -lnetservices2 -lbnetapi -lshared $(APP_LIBS)
   RESOURCES     = rc -o obj/$(NAME).rsrc $(RDEF) && xres -o $@ obj/$(NAME).rsrc
 else ifeq ($(UNAME),Haiku)
   PLATFORM     := Haiku
+  # Radio over HTTP(S): netservices2 is a static library with private headers
+  SRCS         += src/app/HttpStream.cpp
+  # BJson (SomaFM's channel list): libshared, private headers too
+  override CXXFLAGS += -I/boot/system/develop/headers/private/netservices2 \
+                 -I/boot/system/develop/headers/private/shared
   LIBS         := -lbe -ltracker -ltranslation -lnetwork -lcolumnlistview \
-                  $(APP_LIBS)
+                  -lnetservices2 -lbnetapi -lshared $(APP_LIBS)
   INSTALL_DIR  := $(shell finddir B_USER_NONPACKAGED_DIRECTORY)/apps
   RESOURCES     = rc -o obj/$(NAME).rsrc $(RDEF) && xres -o $@ obj/$(NAME).rsrc
 else ifneq ($(VOS),)
@@ -96,7 +107,12 @@ else ifneq ($(wildcard $(COSMOE_ROOT)/include/os/app/Application.h),)
   COSMOE_RPATH ?= $$ORIGIN/../lib
   # --export-dynamic, as Haiku links apps: archived objects (replicants)
   # are instantiated by looking up Class::Instantiate() in the app.
-  LIBS        := -L$(COSMOE_ROOT)/lib -lbe -ltracker $(APP_LIBS) \
+  # Radio over HTTP(S), as on Haiku: netservices2 and Hokku's streaming
+  # BMediaFile
+  SRCS        += src/app/HttpStream.cpp
+  override CXXFLAGS += -I$(COSMOE_ROOT)/include/private/netservices2
+  LIBS        := -L$(COSMOE_ROOT)/lib -lbe -ltracker -lnetservices2 \
+                 -lbnetapi $(APP_LIBS) \
                  -Wl,-rpath,'$(COSMOE_RPATH)' -Wl,--export-dynamic
   INSTALL_DIR := $(HOME)/.local/bin
   # Cosmoe reads resources from a .cosmoe_rsrc section linked into the app
@@ -164,7 +180,7 @@ test: tests/test_core.cpp tests/test_audio.cpp tests/test_skin.cpp \
 		src/core/VUMeter.cpp -o obj/test_core
 	$(CXX) -std=c++17 -Wall -O1 -g -pthread -Isrc/core tests/test_audio.cpp \
 		src/core/PlayHead.cpp src/core/Playlist.cpp src/core/Equalizer.cpp \
-		-o obj/test_audio
+		src/core/Icy.cpp -o obj/test_audio
 	$(CXX) -std=c++17 -Wall -O1 -g -Isrc/core tests/test_skin.cpp \
 		src/core/Archive.cpp src/core/WinampSkin.cpp -lz -o obj/test_skin
 	$(CXX) -std=c++17 -Wall -O1 -g -Isrc/core tests/test_tags.cpp \

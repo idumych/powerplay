@@ -12,11 +12,16 @@
 #include <MediaTrack.h>
 #include <Path.h>
 #include <SoundPlayer.h>
+#include <Url.h>
 
 #include <stdio.h>
+#include <unistd.h>
 #include <string.h>
 
 #include "Constants.h"
+#ifndef APP_VOS
+#include "HttpStream.h"
+#endif
 
 // About 0.37 s per chunk at 44.1 kHz; 32 of them cache 12 s, enough for a
 // second of look-ahead at 4x in either direction.
@@ -36,6 +41,7 @@ static const int32 kSeekFlags = B_MEDIA_SEEK_CLOSEST_BACKWARD;
 Player::Player()
 	:
 	fFile(NULL),
+	fStream(NULL),
 	fTrack(NULL),
 	fSoundPlayer(NULL),
 	fBitrate(0),
@@ -44,6 +50,7 @@ Player::Player()
 	fPlaying(false),
 	fEnded(false),
 	fWarnedFormat(false),
+	fLive(false),
 	fCache(NULL),
 	fOutputRate(0),
 	fDecoder(-1),
@@ -76,8 +83,99 @@ status_t
 Player::Open(const entry_ref& ref, bool atEnd)
 {
 	Close();
+	off_t size = 0;
+	BEntry(&ref).GetSize(&size);
+	// The leaf name (on Linux an entry_ref's name is the whole path)
+	status_t status = _Open(new BMediaFile(&ref), BPath(&ref).Leaf(),
+		ref.name, size, atEnd, false);
+	if (status == B_OK) {
+		BAutolock _(fLock);
+		fRef = ref;
+	}
+	return status;
+}
 
-	BMediaFile* file = new BMediaFile(&ref);
+
+status_t
+Player::OpenUrl(const char* url, const char* name)
+{
+	Close();
+	return _Open(new BMediaFile(BUrl(url, false)), name, url, 0, false,
+		false);
+}
+
+
+#ifndef APP_VOS
+status_t
+Player::OpenStream(HttpStream* stream, const char* name, const char* url)
+{
+	Close();
+	// BMediaFile doesn't own its BDataIO: Close() deletes it after
+	status_t status = _Open(new BMediaFile(stream), name, url, 0, false,
+		true);
+	if (status != B_OK) {
+		delete stream;
+		return status;
+	}
+	BAutolock _(fLock);
+	fStream = stream;
+	return B_OK;
+}
+#endif
+
+
+status_t
+Player::OpenDownload(const char* path, const char* name)
+{
+	entry_ref ref;
+	status_t status = get_ref_for_path(path, &ref);
+	if (status == B_OK)
+		status = Open(ref);
+	if (status != B_OK) {
+		unlink(path);
+		return status;
+	}
+	BAutolock _(fLock);
+	fName = name;
+	fDownload = path;
+	return B_OK;
+}
+
+
+void
+Player::SetRecording(const char* folder)
+{
+#ifndef APP_VOS
+	// Not under fLock, which the audio thread takes for every buffer: this
+	// makes files. Only the app's thread changes fStream.
+	if (fStream != NULL)
+		fStream->SetRecording(folder);
+#endif
+}
+
+
+void
+Player::SetStreamTitle(const void* stream, const char* title)
+{
+	BAutolock _(fLock);
+	if (stream == fStream && title[0] != '\0')
+		fName = title;
+}
+
+
+bool
+Player::IsLive() const
+{
+	BAutolock _(fLock);
+	return fLive;
+}
+
+
+// Takes file, deleting it on failure.
+status_t
+Player::_Open(BMediaFile* file, const char* name, const char* sourceName,
+	off_t size, bool atEnd, bool live)
+{
 	status_t status = file->InitCheck();
 	if (status != B_OK) {
 		delete file;
@@ -150,7 +248,7 @@ Player::Open(const entry_ref& ref, bool atEnd)
 	BString formatName;
 #ifdef APP_VOS
 	// media2 doesn't name the container: the file's extension does
-	const char* dot = strrchr(ref.name, '.');
+	const char* dot = strrchr(sourceName, '.');
 	if (dot != NULL && dot[1] != '\0' && strchr(dot, '/') == NULL)
 		formatName = dot + 1;
 #else
@@ -166,12 +264,10 @@ Player::Open(const entry_ref& ref, bool atEnd)
 		&& encoded.type == B_MEDIA_ENCODED_AUDIO
 		&& encoded.u.encoded_audio.bit_rate > 0)
 		bitrate = (int32)(encoded.u.encoded_audio.bit_rate / 1000);
-	if (bitrate <= 0 && track->CountFrames() > 0 && decoded.frame_rate > 0) {
-		BEntry entry(&ref);
-		off_t size;
+	if (bitrate <= 0 && size > 0 && track->CountFrames() > 0
+		&& decoded.frame_rate > 0) {
 		double seconds = track->CountFrames() / decoded.frame_rate;
-		if (entry.GetSize(&size) == B_OK && seconds > 0)
-			bitrate = (int32)(size * 8 / seconds / 1000);
+		bitrate = (int32)(size * 8 / seconds / 1000);
 	}
 
 	size_t frameSize = sizeof(float) * decoded.channel_count;
@@ -181,7 +277,7 @@ Player::Open(const entry_ref& ref, bool atEnd)
 
 	audio::ChunkCache* cache = new audio::ChunkCache(decoded.channel_count,
 		kChunkFrames, kCacheSlots);
-	int64 length = track->CountFrames();
+	int64 length = live ? 0 : track->CountFrames();
 	if (length > 0)
 		cache->SetLength(length);
 
@@ -190,12 +286,14 @@ Player::Open(const entry_ref& ref, bool atEnd)
 		fFile = file;
 		fTrack = track;
 		fFormat = decoded;
-		fRef = ref;
-		// The leaf name (on Linux an entry_ref's name is the whole path)
-		fName = BPath(&ref).Leaf();
+		fRef = entry_ref();
+		fName = name;
 		fFormatName = formatName;
 		fBitrate = bitrate;
 		fCache = cache;
+		fLive = live;
+		if (fLive)
+			fHead.SetSpeed(1);
 		fHead.SetRates(decoded.frame_rate, fOutputRate);
 		fHead.Seek(atEnd && length > 0 ? length - 1 : 0);
 		fEnded = false;
@@ -226,6 +324,11 @@ Player::Close()
 		BAutolock _(fLock);
 		fPlaying = false;
 	}
+#ifndef APP_VOS
+	// The decoder may be waiting for the station
+	if (fStream != NULL)
+		fStream->Abort();
+#endif
 	_StopDecoder();
 
 	BAutolock _(fLock);
@@ -235,6 +338,13 @@ Player::Close()
 		delete fFile;
 	}
 	fFile = NULL;
+#ifndef APP_VOS
+	delete fStream;
+#endif
+	fStream = NULL;
+	if (!fDownload.IsEmpty())
+		unlink(fDownload.String());
+	fDownload = "";
 	fTrack = NULL;
 	delete fCache;
 	fCache = NULL;
@@ -244,6 +354,7 @@ Player::Close()
 	fName = "";
 	fFormatName = "";
 	fEnded = false;
+	fLive = false;
 }
 
 
@@ -283,6 +394,10 @@ Player::Play()
 void
 Player::Pause()
 {
+	if (IsLive()) {
+		Close();
+		return;
+	}
 	BAutolock _(fLock);
 	fPlaying = false;
 }
@@ -291,6 +406,8 @@ Player::Pause()
 void
 Player::Stop()
 {
+	if (IsLive())
+		Close();
 	if (fSoundPlayer != NULL && fRunning)
 		fSoundPlayer->Stop();
 
@@ -360,6 +477,9 @@ Player::SetSpeed(double speed)
 {
 	{
 		BAutolock _(fLock);
+		// A live stream comes only as fast as it's sent, and only forwards
+		if (fLive)
+			return;
 		fHead.SetSpeed(speed);
 	}
 	release_sem(fWake);
@@ -416,7 +536,7 @@ Player::Seek(double seconds)
 {
 	{
 		BAutolock _(fLock);
-		if (fCache == NULL)
+		if (fCache == NULL || fLive)
 			return;
 		double frame = seconds * fFormat.frame_rate;
 		int64 length = fCache->Length();

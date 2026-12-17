@@ -9,6 +9,7 @@
 #include <cctype>
 #include <random>
 #include <sstream>
+#include <string.h>
 #include <strings.h>
 
 namespace audio {
@@ -24,7 +25,10 @@ Playlist::Playlist()
 std::string
 Playlist::NameAt(int index) const
 {
-	const std::string& path = fPaths[index];
+	std::string path = fPaths[index];
+	// "http://radio.example/" is named "radio.example"
+	while (IsUrl(path) && path.back() == '/')
+		path.pop_back();
 	size_t slash = path.find_last_of('/');
 	return slash == std::string::npos ? path : path.substr(slash + 1);
 }
@@ -176,6 +180,25 @@ Playlist::Save() const
 }
 
 
+// File1, Title1, Length1, NumberOfEntries, Version
+static bool
+IsPlsKey(const std::string& key)
+{
+	if (strcasecmp(key.c_str(), "NumberOfEntries") == 0
+		|| strcasecmp(key.c_str(), "Version") == 0)
+		return true;
+	for (const char* prefix : {"File", "Title", "Length"}) {
+		size_t length = strlen(prefix);
+		if (key.size() > length
+			&& strncasecmp(key.c_str(), prefix, length) == 0
+			&& key.find_first_not_of("0123456789", length)
+				== std::string::npos)
+			return true;
+	}
+	return false;
+}
+
+
 void
 Playlist::Load(const std::string& text, const std::string& baseFolder)
 {
@@ -191,7 +214,17 @@ Playlist::Load(const std::string& text, const std::string& baseFolder)
 		line = line.substr(start);
 		if (line.empty() || line[0] == '#')
 			continue;
-		if (line[0] != '/' && !baseFolder.empty())
+		// A .pls: File1=… is an entry, the rest ([playlist], Title1=…)
+		// isn't. Only its own keys, so "Track=1.mp3" in an .m3u stays.
+		if (line[0] == '[')
+			continue;
+		std::string key = line.substr(0, line.find('='));
+		if (key.size() < line.size() && IsPlsKey(key)) {
+			if (strncasecmp(key.c_str(), "File", 4) != 0)
+				continue;
+			line = line.substr(key.size() + 1);
+		}
+		if (line[0] != '/' && !IsUrl(line) && !baseFolder.empty())
 			line = baseFolder + (baseFolder.back() == '/' ? "" : "/") + line;
 		fPaths.push_back(line);
 	}

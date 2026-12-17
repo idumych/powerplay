@@ -5,6 +5,7 @@
  * Copyright 2026 the PowerPlay authors. MIT licence.
  */
 #include "Equalizer.h"
+#include "Icy.h"
 #include "PlayHead.h"
 #include "Playlist.h"
 
@@ -427,6 +428,21 @@ TestPlaylist()
 	Playlist again;
 	again.Load(loaded.Save());
 	CHECK(again.Save() == loaded.Save(), "save and load round trip");
+
+	Playlist pls;
+	pls.Load("[playlist]\nNumberOfEntries=2\nFile1=http://radio.example/\n"
+		"Title1=Radio\nFile2=song.mp3\nhttps://x.example/a/b.ogg\n", "/base");
+	CHECK(pls.CountItems() == 3 && pls.PathAt(0) == "http://radio.example/"
+		&& pls.PathAt(1) == "/base/song.mp3"
+		&& pls.PathAt(2) == "https://x.example/a/b.ogg", "pls and URLs");
+	CHECK(pls.NameAt(0) == "radio.example" && pls.NameAt(2) == "b.ogg",
+		"URL names %s %s", pls.NameAt(0).c_str(), pls.NameAt(2).c_str());
+
+	// An .m3u's file whose name has "=" in it is a file, not a .pls key
+	Playlist m3u;
+	m3u.Load("Track=1.mp3\na=b/c.mp3\nTitle1=Radio\n", "/base");
+	CHECK(m3u.CountItems() == 2 && m3u.PathAt(0) == "/base/Track=1.mp3"
+		&& m3u.PathAt(1) == "/base/a=b/c.mp3", "\"=\" in names");
 }
 
 
@@ -481,6 +497,45 @@ TestEqualizer()
 }
 
 
+// A station's bytes, metadata taken out, however the network splits them
+static void
+TestIcy()
+{
+	// Every 8 audio bytes: a block with a title, an empty one, a block
+	// with no title, a block with a title that isn't terminated
+	auto block = [](const std::string& text) {
+		std::string padded = text;
+		padded.resize((text.size() + 15) / 16 * 16, '\0');
+		return std::string(1, char(padded.size() / 16)) + padded;
+	};
+	std::string stream = "abcdefgh" + block("StreamTitle='A - B';StreamUrl='';")
+		+ "ijklmnop" + block("") + "qrstuvwx" + block("StreamUrl='x';")
+		+ "yz012345" + block("StreamTitle='C'") + "6789";
+	for (size_t piece : {size_t(1), size_t(3), size_t(7), size_t(1000)}) {
+		audio::IcyDeframer deframer(8);
+		std::string audioBytes;
+		std::vector<std::string> titles;
+		for (size_t i = 0; i < stream.size(); i += piece) {
+			size_t count = std::min(piece, stream.size() - i);
+			deframer.Feed((const uint8_t*)stream.data() + i, count,
+				audioBytes, titles);
+		}
+		CHECK(audioBytes == "abcdefghijklmnopqrstuvwxyz0123456789",
+			"pieces of %zu: audio \"%s\"", piece, audioBytes.c_str());
+		CHECK(titles.size() == 2 && titles[0] == "A - B" && titles[1] == "C",
+			"pieces of %zu: %zu titles", piece, titles.size());
+	}
+
+	std::string artist, song;
+	audio::SplitStreamTitle("Men I Trust - Tailwhip", artist, song);
+	CHECK(artist == "Men I Trust" && song == "Tailwhip", "split");
+	audio::SplitStreamTitle("Station ID", artist, song);
+	CHECK(artist.empty() && song == "Station ID", "no artist");
+	audio::SplitStreamTitle(" - x", artist, song);
+	CHECK(artist.empty() && song == " - x", "dash first");
+}
+
+
 int
 main()
 {
@@ -492,6 +547,7 @@ main()
 	TestThreaded();
 	TestFormatTime();
 	TestPlaylist();
+	TestIcy();
 	TestEqualizer();
 	if (sFailures == 0)
 		std::printf("all audio tests passed\n");

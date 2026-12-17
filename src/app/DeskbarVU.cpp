@@ -6,6 +6,7 @@
 #include "DeskbarVU.h"
 
 #include <Deskbar.h>
+#include <Region.h>
 #include <MenuItem.h>
 #include <MessageRunner.h>
 #include <Messenger.h>
@@ -14,18 +15,29 @@
 
 #include "Constants.h"
 
+#include <math.h>
+
 static const uint32 kMsgCheckSubscription = 'Chck';
 static const uint32 kMsgRemoveReplicant = 'Rmve';
 static const bigtime_t kCheckInterval = 1000000;
 
 
-DeskbarVU::DeskbarVU()
+// Room for the title beside the needles: the Deskbar takes items up to
+// 129 pixels wide (and hangs, looking for room, on a wider one)
+static const float kTitleWidth = 80;
+static const float kScrollGap = 24;
+
+
+DeskbarVU::DeskbarVU(bool withTitle)
 	:
 	VUView(kDeskbarItemName),
 	fRunner(NULL),
 	fLastLevels(0),
-	fPlaying(false)
+	fPlaying(false),
+	fScroll(0)
 {
+	if (withTitle)
+		ResizeBy(kTitleWidth, 0);
 }
 
 
@@ -34,7 +46,8 @@ DeskbarVU::DeskbarVU(BMessage* archive)
 	VUView(archive),
 	fRunner(NULL),
 	fLastLevels(0),
-	fPlaying(false)
+	fPlaying(false),
+	fScroll(0)
 {
 }
 
@@ -101,6 +114,19 @@ DeskbarVU::MessageReceived(BMessage* message)
 			fPlaying = message->GetBool("playing", false);
 			fLastLevels = system_time();
 			SetLevels(left, right);
+			BString title = message->GetString("title", "");
+			if (title != fTitle) {
+				fTitle = title;
+				fScroll = 0;
+				SetToolTip(fTitle.IsEmpty() ? NULL : fTitle.String());
+				Invalidate();
+			} else if (Bounds().Width() > MinSize().width && fPlaying
+				&& StringWidth(fTitle.String())
+					> Bounds().Width() - MinSize().width - 4) {
+				// About 15 pixels a second at the levels' 30 a second
+				fScroll += 0.5;
+				Invalidate();
+			}
 			break;
 		}
 
@@ -142,6 +168,45 @@ void
 DeskbarVU::MouseDown(BPoint where)
 {
 	_ShowMenu(ConvertToScreen(where));
+}
+
+
+void
+DeskbarVU::Draw(BRect updateRect)
+{
+	VUView::Draw(updateRect);
+	BRect text = Bounds();
+	text.left = MinSize().width + 1;
+	if (!text.IsValid())
+		return;
+	SetHighColor(ui_color(B_MENU_BACKGROUND_COLOR));
+	FillRect(text);
+	if (fTitle.IsEmpty())
+		return;
+
+	BFont font(be_plain_font);
+	font.SetSize(10);
+	SetFont(&font);
+	font_height height;
+	font.GetHeight(&height);
+	float y = floorf((text.top + text.bottom + height.ascent
+		- height.descent) / 2) + 1;
+	float width = font.StringWidth(fTitle.String());
+	SetHighColor(ui_color(B_MENU_ITEM_TEXT_COLOR));
+	SetLowColor(ui_color(B_MENU_BACKGROUND_COLOR));
+	SetDrawingMode(B_OP_OVER);
+	BRegion clip(text);
+	ConstrainClippingRegion(&clip);
+	float x = text.left + 3;
+	if (width > text.Width() - 4) {
+		// Round and round, with a gap between the ends
+		float loop = width + kScrollGap;
+		x -= fmodf(fScroll, loop);
+		DrawString(fTitle.String(), BPoint(x + loop, y));
+	}
+	DrawString(fTitle.String(), BPoint(x, y));
+	ConstrainClippingRegion(NULL);
+	SetDrawingMode(B_OP_COPY);
 }
 
 

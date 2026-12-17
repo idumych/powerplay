@@ -28,6 +28,13 @@ fi
 if [ ! -d "$CACHE/haiku/headers/private/interface" ]; then
 	git -C "$CACHE/haiku" sparse-checkout add headers/private/interface
 fi
+# netservices2 (BHttpSession): private headers, as Haiku ships them
+if [ ! -d "$CACHE/haiku/headers/private/netservices2" ]; then
+	git -C "$CACHE/haiku" sparse-checkout add headers/private/netservices2
+fi
+if [ ! -d "$CACHE/haiku/headers/private/shared" ]; then
+	git -C "$CACHE/haiku" sparse-checkout add headers/private/shared
+fi
 H=$CACHE/haiku/headers
 
 # Haiku's headers expect Haiku's libc; these few types are all that's missing
@@ -40,6 +47,7 @@ EOF
 
 INC="-I$H"
 for d in "$H"/os "$H"/os/*/; do INC="$INC -I$d"; done
+INC="$INC -I$H/private/netservices2 -I$H/private/shared"
 for d in ${TYPECHECK_INCLUDES:-}; do INC="$INC -I$ROOT/$d"; done
 
 [ -n "${TYPECHECK_SRCS:-}" ] || { echo "haiku-typecheck: TYPECHECK_SRCS is empty" >&2; exit 1; }

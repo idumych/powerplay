@@ -28,11 +28,24 @@ public:
 			void				SetTitle(const char* title);
 			// How far below the top the frame's contents should start.
 			float				TitleHeight() const;
+			// Dragging the title drags a copy of message, named after the
+			// title unless it names itself (be:clip_name); NULL, the
+			// default: it doesn't drag.
+			// Replies to the drag (B_COPY_TARGET) go to the window.
+			void				SetDragMessage(BMessage* message);
 
 	virtual	void				Draw(BRect updateRect);
+	virtual	void				MouseDown(BPoint where);
+	virtual	void				MouseMoved(BPoint where, uint32 transit,
+									const BMessage* dragMessage);
+	virtual	void				MouseUp(BPoint where);
+	virtual	void				MessageReceived(BMessage* message);
 
 private:
 			BString				fTitle;
+			BMessage*			fDrag;
+			BPoint				fPressed;
+			bool				fPressing;
 };
 
 

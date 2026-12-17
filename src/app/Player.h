@@ -27,6 +27,7 @@
 class BMediaFile;
 class BMediaTrack;
 class BSoundPlayer;
+class HttpStream;
 
 
 class Player {
@@ -37,6 +38,23 @@ public:
 			// Opens the file, ready to play from the start (or from the
 			// end, for playing backwards).
 			status_t			Open(const entry_ref& ref, bool atEnd = false);
+			// A remote file, through the Media Kit (V\OS)
+			status_t			OpenUrl(const char* url, const char* name);
+			// A live stream (radio), from FetchUrl(), taking it. It plays
+			// only forwards at normal speed and can't seek; pausing or
+			// stopping it lets it go (playing again reconnects).
+			status_t			OpenStream(HttpStream* stream,
+									const char* name, const char* url);
+			// A remote file FetchUrl() fetched, deleted when closed
+			status_t			OpenDownload(const char* path,
+									const char* name);
+			bool				IsLive() const;
+			// Saves a live stream into folder, a file per song (NULL
+			// stops)
+			void				SetRecording(const char* folder);
+			// From kMsgStreamTitle: a live stream's "now playing"
+			void				SetStreamTitle(const void* stream,
+									const char* title);
 			void				Close();
 			bool				HasFile() const { return fTrack != NULL; }
 			const char*			FileName() const { return fName.String(); }
@@ -84,6 +102,9 @@ public:
 			int32				StarvedBlocks() const { return fStarved; }
 
 private:
+			status_t			_Open(BMediaFile* file, const char* name,
+									const char* sourceName, off_t size,
+									bool atEnd, bool live);
 	static	void				_PlayBuffer(void* cookie, void* buffer,
 									size_t size,
 									const media_raw_audio_format& format);
@@ -95,6 +116,8 @@ private:
 			void				_StopDecoder();
 
 			BMediaFile*			fFile;
+			HttpStream*			fStream;	// fFile's source, if live
+			BString				fDownload;	// a remote file, fetched
 			BMediaTrack*		fTrack;
 			BSoundPlayer*		fSoundPlayer;
 			media_raw_audio_format fFormat;		// decoded
@@ -108,6 +131,7 @@ private:
 			bool				fPlaying;
 			bool				fEnded;
 			bool				fWarnedFormat;
+			bool				fLive;
 
 			audio::ChunkCache*	fCache;
 			audio::PlayHead		fHead;

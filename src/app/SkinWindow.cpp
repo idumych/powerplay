@@ -19,6 +19,7 @@
 
 #include "Constants.h"
 #include "Skins.h"
+#include "Stations.h"
 
 using skin::Control;
 
@@ -347,6 +348,10 @@ SkinView::_ShowMenu(BPoint screenWhere)
 	// PowerPlay's menus, as a pop-up: a skin has no menu bar.
 	BPopUpMenu* menu = new BPopUpMenu("PowerPlay", false, false);
 	menu->AddItem(new BMenuItem("Open" B_UTF8_ELLIPSIS, Command(kMsgOpen)));
+	BMenu* radio = new BMenu("Radio");
+	fill_radio_menu(radio, fState.canSaveStation, fState.live,
+		fState.recording);
+	menu->AddItem(radio);
 	menu->AddItem(new BMenuItem("Add files" B_UTF8_ELLIPSIS,
 		Command(kMsgAddFiles)));
 	menu->AddItem(new BMenuItem("Playlist", Command(kMsgShowPlaylist)));
@@ -392,6 +397,8 @@ SkinView::_ShowMenu(BPoint screenWhere)
 	menu->AddItem(settings);
 
 	menu->AddSeparatorItem();
+	menu->AddItem(new BMenuItem("What's new" B_UTF8_ELLIPSIS,
+		Command(kMsgShowTour)));
 	menu->AddItem(new BMenuItem("About PowerPlay" B_UTF8_ELLIPSIS,
 		Command(kMsgAbout)));
 	menu->AddItem(new BMenuItem("Quit", Command(B_QUIT_REQUESTED)));
@@ -414,6 +421,15 @@ SkinView::MessageReceived(BMessage* message)
 		be_app->PostMessage(message);
 		return;
 	}
+	BString url;
+	if ((message->what == B_SIMPLE_DATA || message->what == B_MIME_DATA)
+		&& message->IsSourceRemote() && url_from_drop(message, url)) {
+		// A link from a browser plays
+		BMessage open(kMsgOpenUrl);
+		open.AddString("url", url);
+		be_app->PostMessage(&open);
+		return;
+	}
 	BView::MessageReceived(message);
 }
 
@@ -433,6 +449,7 @@ SkinWindow::SkinWindow(BPoint where)
 	AddChild(fView);
 	// Command+Q is every window's; these are the menu bar's elsewhere
 	AddShortcut('O', B_COMMAND_KEY, new BMessage(kMsgOpen), be_app);
+	AddShortcut('U', B_COMMAND_KEY, new BMessage(kMsgOpenUrl), be_app);
 	AddShortcut('D', B_COMMAND_KEY, new BMessage(kMsgToggleDoubleSize));
 }
 

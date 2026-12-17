@@ -7,6 +7,7 @@
 #ifndef POWERPLAY_PLAYER_WINDOW_H
 #define POWERPLAY_PLAYER_WINDOW_H
 
+#include <String.h>
 #include <Window.h>
 
 class BMenu;
@@ -40,6 +41,11 @@ public:
 			void				SetRepeat(bool repeat);
 			void				SetLively(bool lively);
 			void				SetLevels(float left, float right);
+			// url: the stream playing, if one is (empty: none); name: its
+			// station's, for a station file dragged out
+			void				SetRadio(const char* url, const char* name,
+									bool live, bool recording,
+									bool deskbarTitle);
 			void				SetWindowMeter(bool show);
 			bool				ShowsWindowMeter() const;
 
@@ -61,6 +67,13 @@ private:
 			BMenuItem*			fReverseItem;
 			BMenuItem*			fRepeatItem;
 			BMenuItem*			fDeskbarItem;
+			BMenuItem*			fDeskbarTitleItem;
+			BMenu*				fRadioMenu;
+			BString				fStreamUrl;
+			BString				fStationName;
+			bool				fLive;
+			bool				fRecording;
+			bool				fDeskbarTitle;
 			BMenuItem*			fWindowMeterItem;
 			BMenuItem*			fLivelyItem;
 			BMenu*				fSkinsMenu;

@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -36,6 +37,12 @@
 #include "Constants.h"
 #include "DeskbarVU.h"
 #include "EqualizerWindow.h"
+#include "Stations.h"
+#include "TourWindow.h"
+#include "UrlWindow.h"
+#ifndef APP_VOS
+#include "HttpStream.h"
+#endif
 #include "LibraryWindow.h"
 #include "Player.h"
 #include "PlayerWindow.h"
@@ -57,6 +64,13 @@ static property_info sProperties[] = {
 	{ "Status", { B_GET_PROPERTY, 0 }, { B_DIRECT_SPECIFIER, 0 },
 		"Returns what's playing: \"index=I count=N file=NAME speed=S "
 		"position=P duration=D playing=0|1 starved=K\".", 0,
+		{ B_STRING_TYPE } },
+	{ "Title", { B_GET_PROPERTY, 0 }, { B_DIRECT_SPECIFIER, 0 },
+		"Returns what's playing: a station's \"Artist - Title\", or the "
+		"file's name (\"\" when nothing is).", 0, { B_STRING_TYPE } },
+	{ "URL", { B_GET_PROPERTY, B_SET_PROPERTY, 0 },
+		{ B_DIRECT_SPECIFIER, 0 },
+		"The stream playing (\"\" for a file); setting it plays a URL.", 0,
 		{ B_STRING_TYPE } },
 	{ 0 }
 };
@@ -87,14 +101,15 @@ HasExtension(const char* name, const char* const* extensions)
 static bool
 IsPlaylistFile(const BEntry& entry, const char* name)
 {
-	static const char* kPlaylist[] = {"m3u", "m3u8", NULL};
+	static const char* kPlaylist[] = {"m3u", "m3u8", "pls", NULL};
 	if (HasExtension(name, kPlaylist))
 		return true;
 	BNode node(&entry);
 	char type[B_MIME_TYPE_LENGTH];
 	return BNodeInfo(&node).GetType(type) == B_OK
 		&& (strcasecmp(type, "audio/x-mpegurl") == 0
-			|| strcasecmp(type, "audio/mpegurl") == 0);
+			|| strcasecmp(type, "audio/mpegurl") == 0
+			|| strcasecmp(type, "audio/x-scpls") == 0);
 }
 
 
@@ -131,6 +146,8 @@ private:
 			void				_CollectEntry(BEntry& entry, bool explicitly,
 									std::vector<std::string>& paths,
 									int depth);
+			void				_AddPaths(const std::vector<std::string>& paths,
+									bool replace, int32 index = -1);
 			void				_AddToPlaylist(const BMessage* message,
 									bool replace);
 			void				_AddToLibrary(
@@ -138,6 +155,8 @@ private:
 			void				_RemoveFromLibrary(const BMessage* message);
 			void				_PlayFromLibrary(const BMessage* message);
 			void				_LibraryChanged();
+			void				_UrlFetched(const BMessage* message);
+			void				_CantPlay(int32 index, status_t status);
 			bool				_Load(int32 index, bool atEnd, bool play,
 									bool alertOnError = false);
 			void				_PlayPause(bool backwards);
@@ -160,6 +179,9 @@ private:
 			static void			_ToggleWindow(BWindow* window);
 			int32				_RandomOther();
 			void				_ToggleDeskbar();
+			status_t			_AddDeskbarItem();
+			void				_SaveStation(const BMessage* message);
+			void				_ShowFolder(const BPath& folder);
 			enum PanelKind { kOpenPanel, kAddPanel, kLibraryPanel };
 			void				_ShowFilePanel(PanelKind kind);
 			void				_LoadSettings();
@@ -212,6 +234,21 @@ private:
 			BRect				fEqFrame;
 			bool				fEqShown;
 			double				fResumePosition;
+			// The stream playing (or connecting): its URL, its station
+			// file if it came from one, and what the station says of itself
+			BString				fStreamUrl;
+			BString				fStationPath;
+			BString				fStationName;
+			BString				fStationGenre;
+			BString				fStationBitrate;
+			bool				fRecord;
+			bool				fDeskbarTitle;
+			bool				fTourHidden;	// "don't show this again"
+			BString				fLastHeard;		// station and title logged
+			// A URL connecting in the background (FetchUrl)
+			int32				fFetchGeneration;
+			bool				fFetchPlay;
+			bool				fFetchAlert;
 };
 
 
@@ -257,7 +294,13 @@ PowerPlayApp::PowerPlayApp()
 	fPlaylistShown(false),
 	fEqFrame(0, 0, -1, -1),
 	fEqShown(false),
-	fResumePosition(0)
+	fResumePosition(0),
+	fRecord(false),
+	fDeskbarTitle(false),
+	fTourHidden(false),
+	fFetchGeneration(0),
+	fFetchPlay(false),
+	fFetchAlert(false)
 {
 	for (float& gain : fEqBands)
 		gain = 0;
@@ -303,13 +346,18 @@ PowerPlayApp::~PowerPlayApp()
 void
 PowerPlayApp::ReadyToRun()
 {
+	install_station_types();
+	if (!fTourHidden)
+		ShowTourWindow(false);
 	BMessage publish(kMsgPublishLevels);
 	fMeterRunner = new BMessageRunner(BMessenger(this), &publish,
 		kMeterInterval);
 
 	// The playlist from last time, ready where it was but not playing.
 	// (Files given at launch arrive before this and replace it.)
+	// (A stream waits for Play: no connecting to a station unasked.)
 	if (!fPlayer.HasFile() && fPlaylist.Current() != audio::Playlist::kNone
+		&& !audio::IsUrl(fPlaylist.PathAt(fPlaylist.Current()))
 		&& _Load(fPlaylist.Current(), false, false))
 		fPlayer.Seek(fResumePosition);
 	// The look from last time, or PowerPlay's own window
@@ -325,15 +373,20 @@ void
 PowerPlayApp::ArgvReceived(int32 argc, char** argv)
 {
 	BMessage refs(B_REFS_RECEIVED);
+	std::vector<std::string> urls;
 	for (int32 i = 1; i < argc; i++) {
 		entry_ref ref;
-		if (get_ref_for_path(argv[i], &ref) == B_OK)
+		if (audio::IsUrl(argv[i]))
+			urls.push_back(argv[i]);
+		else if (get_ref_for_path(argv[i], &ref) == B_OK)
 			refs.AddRef("refs", &ref);
 		else
 			fprintf(stderr, "PowerPlay: can't find %s\n", argv[i]);
 	}
 	if (refs.HasRef("refs"))
 		RefsReceived(&refs);
+	if (!urls.empty())
+		_AddPaths(urls, !refs.HasRef("refs"));
 }
 
 
@@ -393,7 +446,18 @@ PowerPlayApp::_HandleScripting(BMessage* message)
 		return false;
 
 	BString result;
-	if (strcmp(property, "Levels") == 0) {
+	if (strcmp(property, "URL") == 0 && message->what == B_SET_PROPERTY) {
+		const char* url;
+		if (message->FindString("data", &url) == B_OK) {
+			BMessage open(kMsgOpenUrl);
+			open.AddString("url", url);
+			PostMessage(&open);
+		}
+	} else if (strcmp(property, "URL") == 0)
+		result = fStreamUrl;
+	else if (strcmp(property, "Title") == 0)
+		result = fPlayer.HasFile() ? fPlayer.FileName() : "";
+	else if (strcmp(property, "Levels") == 0) {
 		float left, right;
 		fPlayer.Levels(left, right);
 		result.SetToFormat("left=%.4f right=%.4f playing=%d", left, right,
@@ -417,13 +481,25 @@ PowerPlayApp::_HandleScripting(BMessage* message)
 void
 PowerPlayApp::MessageReceived(BMessage* message)
 {
-	if (message->what == B_GET_PROPERTY && _HandleScripting(message))
+	if ((message->what == B_GET_PROPERTY || message->what == B_SET_PROPERTY)
+		&& _HandleScripting(message))
 		return;
 
 	switch (message->what) {
 		case kMsgOpen:
 			_ShowFilePanel(kOpenPanel);
 			break;
+		case kMsgOpenUrl:
+		{
+			BString url = message->GetString("url", NULL);
+			url.Trim();
+			if (message->HasString("url")) {
+				if (!url.IsEmpty())
+					_AddPaths(std::vector<std::string>{url.String()}, true);
+			} else
+				ShowUrlWindow();
+			break;
+		}
 		case kMsgAddFiles:
 			_ShowFilePanel(kAddPanel);
 			break;
@@ -452,7 +528,116 @@ PowerPlayApp::MessageReceived(BMessage* message)
 			_PlayPause(true);
 			break;
 
+		case kMsgUrlFetched:
+			_UrlFetched(message);
+			break;
+
+		case kMsgStreamTitle:
+		{
+			const char* title = message->GetString("title", "");
+			fPlayer.SetStreamTitle(message->GetPointer("stream"), title);
+			// On the station's file, and in the log of songs heard (once:
+			// reconnecting after a pause sends the same title again)
+			BString station = fStationName;
+			if (station.IsEmpty() && fPlaylist.Current() >= 0)
+				station = fPlaylist.NameAt(fPlaylist.Current()).c_str();
+			BString heard = station;
+			heard << "\n" << title;
+			if (title[0] != '\0' && !fStreamUrl.IsEmpty()
+				&& heard != fLastHeard) {
+				fLastHeard = heard;
+				station_now_playing(fStationPath.String(), station.String(),
+					title);
+			}
+			_UpdateWindow();
+			break;
+		}
+
+		case kMsgPlayStation:
+		{
+			const char* path;
+			if (message->FindString("path", &path) == B_OK)
+				_AddPaths(std::vector<std::string>{path}, true);
+			break;
+		}
+
+		case kMsgSaveStation:
+			_SaveStation(message);
+			break;
+
+		case kMsgShowStations:
+		{
+			BPath folder;
+			if (stations_folder(folder) == B_OK)
+				_ShowFolder(folder);
+			break;
+		}
+
+		case kMsgToggleRecord:
+		{
+			fRecord = !fRecord;
+			BPath folder;
+			if (fRecord && recordings_folder(folder) != B_OK)
+				fRecord = false;
+			fPlayer.SetRecording(fRecord ? folder.Path() : NULL);
+			_UpdateWindow();
+			break;
+		}
+
+#ifndef APP_VOS
+		case kMsgGetSomaFM:
+			fetch_somafm_channels();
+			break;
+#endif
+
+		case kMsgSomaFMDone:
+		{
+			status_t status = message->GetInt32("error", B_ERROR);
+			BPath folder;
+			if (status == B_OK && stations_folder(folder) == B_OK
+				&& folder.Append("SomaFM") == B_OK) {
+				_ShowFolder(folder);
+				break;
+			}
+			BString text;
+			text.SetToFormat("PowerPlay couldn't get SomaFM's channels."
+				"\n\n%s", strerror(status));
+			BAlert* alert = new BAlert("SomaFM", text.String(), "OK", NULL,
+				NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+			alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+			alert->Go(NULL);
+			break;
+		}
+
+		case kMsgShowTour:
+			ShowTourWindow(fTourHidden);
+			break;
+
+		case kMsgTourDone:
+			fTourHidden = message->GetBool("don't show", fTourHidden);
+			_SaveSettings();
+			break;
+
+		case kMsgTourDeskbar:
+			fDeskbarTitle = true;
+			if (BDeskbar().HasItem(kDeskbarItemName))
+				BDeskbar().RemoveItem(kDeskbarItemName);
+			_AddDeskbarItem();
+			_SaveSettings();
+			break;
+
+		case kMsgToggleDeskbarTitle:
+			fDeskbarTitle = !fDeskbarTitle;
+			// The item is made at its width: again, if it's there
+			if (BDeskbar().HasItem(kDeskbarItemName)) {
+				BDeskbar().RemoveItem(kDeskbarItemName);
+				_AddDeskbarItem();
+			}
+			_SaveSettings();
+			break;
+
 		case kMsgStop:
+			fFetchGeneration++;		// and don't start what's connecting
 			fPlayer.Stop();
 			_UpdateWindow();
 			break;
@@ -472,6 +657,8 @@ PowerPlayApp::MessageReceived(BMessage* message)
 				fPlayer.Pause();
 			else if (fPlayer.HasFile())
 				fPlayer.Play();
+			else if (fPlaylist.Current() != audio::Playlist::kNone)
+				_Load(fPlaylist.Current(), false, true);	// a live stream
 			_UpdateWindow();
 			break;
 
@@ -877,7 +1064,9 @@ PowerPlayApp::_CollectEntry(BEntry& entry, bool explicitly,
 		return;
 	}
 
-	if (explicitly || IsAudioFile(entry, path.Leaf()))
+	BString url;
+	if (explicitly || IsAudioFile(entry, path.Leaf())
+		|| station_url(path.Path(), url))
 		paths.push_back(path.Path());
 }
 
@@ -887,6 +1076,14 @@ PowerPlayApp::_AddToPlaylist(const BMessage* message, bool replace)
 {
 	std::vector<std::string> paths;
 	_Collect(message, paths);
+	_AddPaths(paths, replace, message->GetInt32("index", -1));
+}
+
+
+void
+PowerPlayApp::_AddPaths(const std::vector<std::string>& paths, bool replace,
+	int32 index)
+{
 	if (paths.empty())
 		return;
 	// Whatever is played is in the library too
@@ -900,7 +1097,6 @@ PowerPlayApp::_AddToPlaylist(const BMessage* message, bool replace)
 			fPlayer.SetSpeed(-fPlayer.Speed());
 		_Load(0, false, true, paths.size() == 1);
 	} else {
-		int32 index = message->GetInt32("index", -1);
 		bool wasEmpty = fPlaylist.CountItems() == 0;
 		int32 first = -1;
 		for (const std::string& path : paths) {
@@ -924,14 +1120,41 @@ PowerPlayApp::_AddToPlaylist(const BMessage* message, bool replace)
 bool
 PowerPlayApp::_Load(int32 index, bool atEnd, bool play, bool alertOnError)
 {
+	fFetchGeneration++;
 	int32 tries = fPlaylist.CountItems();
 	while (index >= 0 && index < fPlaylist.CountItems() && tries-- > 0) {
 		fPlaylist.SetCurrent(index);
+		const std::string& path = fPlaylist.PathAt(index);
 		entry_ref ref;
-		status_t status = get_ref_for_path(fPlaylist.PathAt(index).c_str(),
-			&ref);
-		if (status == B_OK)
-			status = fPlayer.Open(ref, atEnd);
+		status_t status;
+		// A URL, or a station file's
+		BString url;
+		fStationPath = "";
+		fStationName = fStationGenre = fStationBitrate = "";
+		if (audio::IsUrl(path))
+			url = path.c_str();
+		else if (station_url(path.c_str(), url))
+			fStationPath = path.c_str();
+		fStreamUrl = url;
+		if (!url.IsEmpty()) {
+#ifdef APP_VOS
+			status = fPlayer.OpenUrl(url.String(),
+				fPlaylist.NameAt(index).c_str());
+#else
+			// Connects in the background; _UrlFetched() goes on
+			fPlayer.Close();
+			fFetchPlay = play;
+			fFetchAlert = alertOnError;
+			FetchUrl(url.String(), fFetchGeneration);
+			_UpdateWindow();
+			_PlaylistChanged();
+			return true;
+#endif
+		} else {
+			status = get_ref_for_path(path.c_str(), &ref);
+			if (status == B_OK)
+				status = fPlayer.Open(ref, atEnd);
+		}
 		if (status == B_OK) {
 			if (play)
 				fPlayer.Play();
@@ -943,13 +1166,7 @@ PowerPlayApp::_Load(int32 index, bool atEnd, bool play, bool alertOnError)
 		fprintf(stderr, "PowerPlay: can't play %s: %s\n",
 			fPlaylist.PathAt(index).c_str(), strerror(status));
 		if (alertOnError) {
-			BString text;
-			text.SetToFormat("PowerPlay can't play \"%s\".\n\n%s",
-				fPlaylist.NameAt(index).c_str(), strerror(status));
-			BAlert* alert = new BAlert("Can't play", text.String(), "OK",
-				NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
-			alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
-			alert->Go(NULL);
+			_CantPlay(index, status);
 			break;
 		}
 		index = atEnd ? fPlaylist.Previous(false) : fPlaylist.Next(false);
@@ -957,6 +1174,69 @@ PowerPlayApp::_Load(int32 index, bool atEnd, bool play, bool alertOnError)
 	_UpdateWindow();
 	_PlaylistChanged();
 	return false;
+}
+
+
+void
+PowerPlayApp::_CantPlay(int32 index, status_t status)
+{
+	BString text;
+	text.SetToFormat("PowerPlay can't play \"%s\".\n\n%s",
+		fPlaylist.NameAt(index).c_str(), strerror(status));
+	BAlert* alert = new BAlert("Can't play", text.String(), "OK",
+		NULL, NULL, B_WIDTH_AS_USUAL, B_STOP_ALERT);
+	alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+	alert->Go(NULL);
+}
+
+
+// A URL _Load() started has connected (or not).
+void
+PowerPlayApp::_UrlFetched(const BMessage* message)
+{
+#ifndef APP_VOS
+	HttpStream* stream = (HttpStream*)message->GetPointer("stream");
+	const char* path = message->GetString("path", NULL);
+	status_t status = message->GetInt32("error", B_ERROR);
+	int32 index = fPlaylist.Current();
+	if (message->GetInt32("generation", -1) != fFetchGeneration
+		|| index == audio::Playlist::kNone) {
+		// Something else was chosen meanwhile
+		delete stream;
+		if (path != NULL)
+			unlink(path);
+		return;
+	}
+
+	std::string name = fPlaylist.NameAt(index);
+	if (status == B_OK) {
+		status = stream != NULL
+			? fPlayer.OpenStream(stream, name.c_str(), fStreamUrl.String())
+			: fPlayer.OpenDownload(path, name.c_str());
+	}
+	if (status == B_OK) {
+		fStationName = message->GetString("name", "");
+		fStationGenre = message->GetString("genre", "");
+		fStationBitrate = message->GetString("bitrate", "");
+		if (!fStationPath.IsEmpty())
+			station_played(fStationPath.String(), fStationGenre.String(),
+				fStationBitrate.String());
+		BPath folder;
+		if (fRecord && stream != NULL && recordings_folder(folder) == B_OK)
+			fPlayer.SetRecording(folder.Path());
+		if (fFetchPlay)
+			fPlayer.Play();
+	} else {
+		fprintf(stderr, "PowerPlay: can't play %s: %s\n",
+			fPlaylist.PathAt(index).c_str(), strerror(status));
+		if (fFetchAlert)
+			_CantPlay(index, status);
+		else if (fPlaylist.Next(false) != audio::Playlist::kNone)
+			_Load(fPlaylist.Next(false), false, fFetchPlay);
+	}
+	_UpdateWindow();
+	_PlaylistChanged();
+#endif
 }
 
 
@@ -972,6 +1252,10 @@ PowerPlayApp::_PlayPause(bool backwards)
 			? fPlaylist.Current() : 0;
 		if (!_Load(index, backwards, false))
 			return;
+		if (!fPlayer.HasFile()) {
+			fFetchPlay = true;	// a URL, connecting
+			return;
+		}
 	}
 
 	double speed = fPlayer.Speed();
@@ -1063,7 +1347,10 @@ PowerPlayApp::_AddToLibrary(const std::vector<std::string>& paths)
 	std::unordered_set<std::string> known(fLibrary.begin(), fLibrary.end());
 	size_t count = fLibrary.size();
 	for (const std::string& path : paths) {
-		if (known.insert(path).second)
+		// The library is of files, read for their tags; not streams
+		BString url;
+		if (!audio::IsUrl(path) && !station_url(path.c_str(), url)
+			&& known.insert(path).second)
 			fLibrary.push_back(path);
 	}
 	if (fLibrary.size() != count)
@@ -1397,6 +1684,9 @@ PowerPlayApp::_UpdateSkin(float left, float right)
 	state.balance = fBalance;
 	state.shuffle = fShuffle;
 	state.repeat = fRepeat;
+	state.canSaveStation = fPlayer.HasFile() && !fStreamUrl.IsEmpty();
+	state.live = fPlayer.IsLive();
+	state.recording = fRecord;
 	state.playlist = _IsShown(fSkinPlaylist);
 	state.equalizer = _IsShown(fSkinEq);
 	if (state.playlist && fSkinPlaylist->Lock()) {
@@ -1422,6 +1712,11 @@ PowerPlayApp::_UpdateWindow()
 	if (!fWindow->Lock())
 		return;
 	fWindow->SetTitle(fPlayer.FileName(), fPlayer.FormatName());
+	BString station = fStationName;
+	if (station.IsEmpty() && fPlaylist.Current() >= 0)
+		station = fPlaylist.NameAt(fPlaylist.Current()).c_str();
+	fWindow->SetRadio(fPlayer.HasFile() ? fStreamUrl.String() : "",
+		station.String(), fPlayer.IsLive(), fRecord, fDeskbarTitle);
 	fWindow->SetState(fPlayer.IsPlaying(), fPlayer.Speed(),
 		fPlayer.HasFile());
 	fWindow->SetPosition(fPlayer.Position(), fPlayer.Duration());
@@ -1460,6 +1755,7 @@ PowerPlayApp::_PublishLevels()
 	levels.AddFloat("left", left);
 	levels.AddFloat("right", right);
 	levels.AddBool("playing", fPlayer.IsPlaying());
+	levels.AddString("title", fPlayer.HasFile() ? fPlayer.FileName() : "");
 	// Never wait for a meter: a full port just drops one update.
 	for (size_t i = 0; i < fMeters.size();) {
 		status_t status = fMeters[i].SendMessage(&levels, (BHandler*)NULL, 0);
@@ -1468,6 +1764,74 @@ PowerPlayApp::_PublishLevels()
 		else
 			i++;
 	}
+}
+
+
+status_t
+PowerPlayApp::_AddDeskbarItem()
+{
+#ifdef APP_VOS
+	// The add-on decides its size (no title there)
+	_ToggleDeskbar();
+	return B_OK;
+#else
+	// The title scrolls in a wider item, only along a horizontal Deskbar:
+	// a vertical one (R1/beta6) loops forever looking for room for an
+	// item that doesn't fit beside its clock. There the meter's tooltip
+	// says what's playing.
+	BDeskbar deskbar;
+	deskbar_location location = deskbar.Location();
+	bool horizontal = location == B_DESKBAR_TOP
+		|| location == B_DESKBAR_BOTTOM;
+	DeskbarVU meter(fDeskbarTitle && horizontal);
+	return deskbar.AddItem(&meter);
+#endif
+}
+
+
+// The stream playing as a station file: in the folder a drag to Tracker
+// names, or in the stations folder (then shown, for its name and genre to
+// be edited there).
+void
+PowerPlayApp::_SaveStation(const BMessage* message)
+{
+	if (fStreamUrl.IsEmpty())
+		return;
+	BString name = message->GetString("name", "");
+	if (name.IsEmpty())
+		name = fStationName;
+	if (name.IsEmpty() && fPlaylist.Current() >= 0)
+		name = fPlaylist.NameAt(fPlaylist.Current()).c_str();
+
+	entry_ref directory;
+	bool dropped = message->FindRef("directory", &directory) == B_OK;
+	BPath folder;
+	status_t status = dropped ? folder.SetTo(&directory)
+		: stations_folder(folder);
+	// A drag to Tracker: Tracker has made the file (where it was dropped),
+	// for us to fill
+	if (status == B_OK)
+		status = save_station(folder, name.String(), fStreamUrl.String(),
+			fStationGenre.String(), fStationBitrate.String(), NULL, dropped);
+	if (status != B_OK) {
+		BString text;
+		text.SetToFormat("PowerPlay couldn't save the station.\n\n%s",
+			strerror(status));
+		BAlert* alert = new BAlert("Station", text.String(), "OK", NULL,
+			NULL, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+		alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+		alert->Go(NULL);
+	} else if (!dropped)
+		_ShowFolder(folder);
+}
+
+
+void
+PowerPlayApp::_ShowFolder(const BPath& folder)
+{
+	entry_ref ref;
+	if (get_ref_for_path(folder.Path(), &ref) == B_OK)
+		be_roster->Launch(&ref);
 }
 
 
@@ -1493,8 +1857,7 @@ PowerPlayApp::_ToggleDeskbar()
 	if (status == B_OK)
 		status = deskbar.AddItem(&ref);
 #else
-	DeskbarVU meter;
-	status_t status = deskbar.AddItem(&meter);
+	status_t status = _AddDeskbarItem();
 #endif
 	if (status != B_OK) {
 		BString text;
@@ -1557,6 +1920,8 @@ PowerPlayApp::_LoadSettings()
 	fWindowMeter = settings.GetBool("window meter", fWindowMeter);
 	fLively = settings.GetBool("lively needles", fLively);
 	fShuffle = settings.GetBool("shuffle", fShuffle);
+	fDeskbarTitle = settings.GetBool("deskbar title", fDeskbarTitle);
+	fTourHidden = settings.GetBool("tour hidden", fTourHidden);
 	fBalance = settings.GetFloat("balance", fBalance);
 	fSkinPath = settings.GetString("skin", "");
 	const char* entry;
@@ -1622,6 +1987,8 @@ PowerPlayApp::_SaveSettings()
 	settings.AddBool("window meter", fWindowMeter);
 	settings.AddBool("lively needles", fLively);
 	settings.AddBool("shuffle", fShuffle);
+	settings.AddBool("deskbar title", fDeskbarTitle);
+	settings.AddBool("tour hidden", fTourHidden);
 	settings.AddFloat("balance", fBalance);
 	settings.AddString("skin", fLook == kLookLibrary ? kLibraryLook
 		: fSkinPath.String());

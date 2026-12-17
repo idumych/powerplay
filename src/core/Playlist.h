@@ -14,6 +14,10 @@
 
 namespace audio {
 
+// "http://…" and the like, as opposed to a file's path.
+inline bool IsUrl(const std::string& path)
+	{ return path.find("://") != std::string::npos; }
+
 class Playlist {
 public:
 	static const int kNone = -1;
@@ -24,7 +28,7 @@ public:
 									{ return int(fPaths.size()); }
 			const std::string&	PathAt(int index) const
 									{ return fPaths[index]; }
-			// The file name without its folder.
+			// The file name without its folder (a URL's last part).
 			std::string			NameAt(int index) const;
 
 			// The entry playing (or to play next), or kNone.
@@ -48,8 +52,9 @@ public:
 			// Same seed, same order.
 			void				Shuffle(uint32_t seed);
 
-			// One path per line (an .m3u without extras); # lines are
-			// comments. Relative paths are taken from baseFolder.
+			// One path or URL per line (an .m3u without extras); # lines
+			// are comments. Relative paths are taken from baseFolder.
+			// Load also reads a .pls's FileN= entries.
 			std::string			Save() const;
 			void				Load(const std::string& text,
 									const std::string& baseFolder = "");

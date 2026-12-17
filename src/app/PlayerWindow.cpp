@@ -13,12 +13,14 @@
 #include <LayoutBuilder.h>
 #include <MenuBar.h>
 #include <MenuItem.h>
+#include <Mime.h>
 #include <StringView.h>
 
 #include <math.h>
 
 #include "Constants.h"
 #include "Skins.h"
+#include "Stations.h"
 #include "Controls.h"
 #include "PlayHead.h"
 #include "VUView.h"
@@ -36,6 +38,9 @@ PlayerWindow::PlayerWindow(BRect frame)
 	BWindow(frame, kAppName, B_TITLED_WINDOW,
 		B_NOT_RESIZABLE | B_NOT_ZOOMABLE | B_AUTO_UPDATE_SIZE_LIMITS
 			| B_ASYNCHRONOUS_CONTROLS),
+	fLive(false),
+	fRecording(false),
+	fDeskbarTitle(false),
 	fShowRemaining(false),
 	fLastPosition(0),
 	fLastDuration(0)
@@ -50,6 +55,8 @@ PlayerWindow::PlayerWindow(BRect frame)
 	menu->AddItem(new BMenuItem("Playlist", Command(kMsgShowPlaylist), 'L'));
 	menu->AddItem(new BMenuItem("Equalizer", Command(kMsgShowEqualizer), 'E'));
 	menu->AddSeparatorItem();
+	menu->AddItem(new BMenuItem("What's new" B_UTF8_ELLIPSIS,
+		Command(kMsgShowTour)));
 	menu->AddItem(new BMenuItem("About PowerPlay" B_UTF8_ELLIPSIS,
 		Command(kMsgAbout)));
 	menu->AddSeparatorItem();
@@ -76,10 +83,19 @@ PlayerWindow::PlayerWindow(BRect frame)
 	menu->SetTargetForItems(be_app);
 	menuBar->AddItem(menu);
 
+	// Filled each time it opens (MenusBeginning()): its stations come
+	// from a query
+	fRadioMenu = new BMenu("Radio");
+	menuBar->AddItem(fRadioMenu);
+	AddShortcut('U', B_COMMAND_KEY, new BMessage(kMsgOpenUrl), be_app);
+
 	menu = new BMenu("Settings");
 	fDeskbarItem = new BMenuItem("Show meter in Deskbar",
 		Command(kMsgToggleDeskbar));
 	menu->AddItem(fDeskbarItem);
+	fDeskbarTitleItem = new BMenuItem("Show song title in Deskbar",
+		Command(kMsgToggleDeskbarTitle));
+	menu->AddItem(fDeskbarTitleItem);
 	fWindowMeterItem = new BMenuItem("Show meter in window",
 		Command(kMsgToggleWindowMeter));
 	menu->AddItem(fWindowMeterItem);
@@ -190,7 +206,9 @@ void
 PlayerWindow::MenusBeginning()
 {
 	fDeskbarItem->SetMarked(BDeskbar().HasItem(kDeskbarItemName));
+	fDeskbarTitleItem->SetMarked(fDeskbarTitle);
 	fWindowMeterItem->SetMarked(ShowsWindowMeter());
+	fill_radio_menu(fRadioMenu, !fStreamUrl.IsEmpty(), fLive, fRecording);
 	fill_skins_menu(fSkinsMenu, "");
 }
 
@@ -277,16 +295,70 @@ PlayerWindow::MessageReceived(BMessage* message)
 		}
 
 		case B_SIMPLE_DATA:
-			// Files dropped on the window replace the playlist.
+		case B_MIME_DATA:
+		{
+			// Files dropped on the window replace the playlist; a link
+			// from a browser plays (not our own title dropped back).
+			BString url;
 			if (message->HasRef("refs")) {
 				message->what = B_REFS_RECEIVED;
 				be_app->PostMessage(message);
+			} else if (message->IsSourceRemote()
+				&& url_from_drop(message, url)) {
+				BMessage open(kMsgOpenUrl);
+				open.AddString("url", url);
+				be_app->PostMessage(&open);
 			}
 			break;
+		}
+
+		case B_COPY_TARGET:
+		{
+			// The title dropped in Tracker: a station file there
+			BMessage save(kMsgSaveStation);
+			entry_ref directory;
+			const char* name;
+			if (message->FindRef("directory", &directory) == B_OK)
+				save.AddRef("directory", &directory);
+			if (message->FindString("name", &name) == B_OK)
+				save.AddString("name", name);
+			be_app->PostMessage(&save);
+			break;
+		}
 
 		default:
 			BWindow::MessageReceived(message);
 	}
+}
+
+
+void
+PlayerWindow::SetRadio(const char* url, const char* name, bool live,
+	bool recording, bool deskbarTitle)
+{
+	fLive = live;
+	fRecording = recording;
+	fDeskbarTitle = deskbarTitle;
+	if (fStreamUrl == url && fStationName == name)
+		return;
+	fStreamUrl = url;
+	fStationName = name;
+	if (fStreamUrl.IsEmpty()) {
+		fBox->SetDragMessage(NULL);
+		return;
+	}
+	// Tracker makes the file it's dropped on (a negotiated drag); a
+	// browser or text view takes the URL
+	BMessage* drag = new BMessage(B_SIMPLE_DATA);
+	drag->AddInt32("be:actions", B_COPY_TARGET);
+	drag->AddString("be:types", B_FILE_MIME_TYPE);
+	drag->AddString("be:filetypes", kStationType);
+	drag->AddString("be:type_descriptions", "Radio station");
+	drag->AddString("be:clip_name", fStationName);
+	drag->AddString("be:url", fStreamUrl);
+	drag->AddData("text/plain", B_MIME_TYPE, fStreamUrl.String(),
+		fStreamUrl.Length());
+	fBox->SetDragMessage(drag);
 }
 
 

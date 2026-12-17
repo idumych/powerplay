@@ -73,6 +73,9 @@ struct State {
 	bool equalizer = false;
 	bool playlist = false;
 	bool doubleSize = false;	// the clutter bar's D lit
+	bool canSaveStation = false;	// a stream plays (the Radio menu)
+	bool live = false;
+	bool recording = false;
 	float levelLeft = 0;		// visualizer: needle deflections, 0..~1
 	float levelRight = 0;
 	Control pressed = kNoControl;

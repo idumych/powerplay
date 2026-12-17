@@ -48,8 +48,68 @@ static const int32 kGrid = 23;
 
 TitleBox::TitleBox(const char* name)
 	:
-	BBox(name, B_WILL_DRAW | B_FRAME_EVENTS, B_NO_BORDER)
+	BBox(name, B_WILL_DRAW | B_FRAME_EVENTS, B_NO_BORDER),
+	fDrag(NULL),
+	fPressing(false)
 {
+}
+
+
+void
+TitleBox::SetDragMessage(BMessage* message)
+{
+	delete fDrag;
+	fDrag = message;
+}
+
+
+void
+TitleBox::MouseDown(BPoint where)
+{
+	if (fDrag == NULL || where.y > TitleHeight()) {
+		BBox::MouseDown(where);
+		return;
+	}
+	fPressed = where;
+	fPressing = true;
+	SetMouseEventMask(B_POINTER_EVENTS, B_NO_POINTER_HISTORY);
+}
+
+
+void
+TitleBox::MouseMoved(BPoint where, uint32 transit,
+	const BMessage* dragMessage)
+{
+	// A drag once the mouse has gone a few pixels, not on a click
+	if (!fPressing || fDrag == NULL
+		|| (fabsf(where.x - fPressed.x) < 4 && fabsf(where.y - fPressed.y) < 4))
+		return;
+	fPressing = false;
+	BMessage drag(*fDrag);
+	if (!drag.HasString("be:clip_name"))
+		drag.AddString("be:clip_name", fTitle);
+	BFont font(be_bold_font);
+	float width = font.StringWidth(fTitle.String());
+	float x = floorf((Bounds().Width() - width) / 2);
+	DragMessage(&drag, BRect(x, 0, x + width, TitleHeight()));
+}
+
+
+void
+TitleBox::MouseUp(BPoint where)
+{
+	fPressing = false;
+}
+
+
+void
+TitleBox::MessageReceived(BMessage* message)
+{
+	if (message->what == B_COPY_TARGET) {
+		Window()->PostMessage(message);
+		return;
+	}
+	BBox::MessageReceived(message);
 }
 
 
