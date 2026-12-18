@@ -47,6 +47,8 @@ jobs:
         with:
           path: ~/.cache/haiku-arm64
           key: haiku-arm64-${{ hashFiles('tools/haiku-arm64/make-sysroot.sh') }}
+          # an older toolchain is reused (make-sysroot.sh builds around it)
+          restore-keys: haiku-arm64-
       - name: Sysroot
         run: sh tools/haiku-arm64/make-sysroot.sh ~/.cache/haiku-arm64
       - name: Save sysroot

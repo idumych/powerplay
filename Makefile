@@ -77,8 +77,11 @@ else ifeq ($(UNAME),Haiku)
 else ifneq ($(VOS),)
   # VitruvianOS: the Haiku API on Linux, with media2 for the Media Kit
   PLATFORM     := VOS
+  # V\OS keeps BAboutWindow's and BColumnListView's headers private: the SDK's
+  # VOS_PRIVATE (tools/vos-sdk), /system/develop/headers/private on V\OS itself
+  VOS_PRIVATE ?= /system/develop/headers/private
   override CXXFLAGS += $(shell pkg-config --cflags vos) -DAPP_VOS -fPIC \
-                 -Wno-deprecated-copy
+                 -I$(VOS_PRIVATE)/interface -Wno-deprecated-copy
   # --export-dynamic, as Haiku links apps: Deskbar instantiates the meter
   # replicant from the app
   LIBS         := $(shell pkg-config --libs vos) -ltracker -ltranslation \

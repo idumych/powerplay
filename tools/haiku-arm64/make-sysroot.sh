@@ -33,8 +33,13 @@ VERSION=$(curl -fsSL "$REPO/" | grep -oE 'haiku-r1~[a-z0-9]+_hrev[0-9]+_[0-9]+-1
 	| sed -E 's/^haiku-(.*)-1-arm64\.hpkg$/\1/')
 [ -n "$VERSION" ] || { echo "make-sysroot: can't read the package list at $REPO/" >&2; exit 1; }
 echo "$VERSION"
-if [ -f "$WORK/sysroot/.version" ] && [ "$(cat "$WORK/sysroot/.version")" = "$VERSION" ]; then
-	echo "sysroot for $VERSION is already there"; exit 0
+# Ports the app links against besides those (HPKG_ARM64_PORTS in haiku-app.env, e.g.
+# "curl curl_devel"), so they're in the sysroot too. They're part of what's "already
+# there": a port added later makes a new sysroot (not a new toolchain).
+APP_PORTS=$( [ -f ./haiku-app.env ] && . ./haiku-app.env && echo "${HPKG_ARM64_PORTS:-}" || : )
+STAMP="$VERSION${APP_PORTS:+ $APP_PORTS}"
+if [ -f "$WORK/sysroot/.version" ] && [ "$(cat "$WORK/sysroot/.version")" = "$STAMP" ]; then
+	echo "sysroot for $STAMP is already there"; exit 0
 fi
 
 # 2. Sources: RenkuOS/Source (the system the packages come from) and Haiku's buildtools
@@ -92,9 +97,6 @@ for pkg in haiku haiku_devel; do
 done
 PORTLIST=$(curl -fsSL "$PORTS/" | grep -oE 'packages/[^"]+\.hpkg' | sed 's|packages/||')
 LIST=""
-# Ports the app links against besides those (HPKG_ARM64_PORTS in haiku-app.env, e.g.
-# "curl curl_devel"), so they're in the sysroot too
-APP_PORTS=$( [ -f ./haiku-app.env ] && . ./haiku-app.env && echo "${HPKG_ARM64_PORTS:-}" || : )
 for name in gcc_syslibs 'icu[0-9]+' zlib $APP_PORTS; do
 	f=$(echo "$PORTLIST" | grep -E "^$name-[0-9][^-]*-[0-9]+-arm64\.hpkg$" | sort -V | tail -1)
 	[ -n "$f" ] || { echo "make-sysroot: no $name package in $PORTS/" >&2; exit 1; }
@@ -111,7 +113,7 @@ for f in "$P"/haiku-"$VERSION"-1-arm64.hpkg "$P"/haiku_devel-"$VERSION"-1-arm64.
 	"$WORK/bin/package" extract -C "$WORK/sysroot" "$f"
 done
 for f in $LIST; do "$WORK/bin/package" extract -C "$WORK/sysroot" "$P/$f"; done
-echo "$VERSION" > "$WORK/sysroot/.version"
+echo "$STAMP" > "$WORK/sysroot/.version"
 
 # 7. env.sh. Kit headers go first (-I); the C library headers come after the compiler's own
 #    C++ headers (-idirafter), as Haiku's native compiler orders them, or libstdc++'s
