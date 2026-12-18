@@ -1,0 +1,16 @@
+powerplay (0.3.0-1) unstable; urgency=medium
+
+  * Internet radio: stream URLs and .pls playlists, with each song's title
+    from the station.
+  * Stations are files with attributes, listed in a new Radio menu; save
+    stations, fetch SomaFM's channel list, and keep a log of songs heard.
+  * A guided tour of what's new on the first start.
+  * Built for VitruvianOS 0.7.
+
+ -- idumych <19998719+idumych@users.noreply.github.com>  Fri, 18 Dec 2026 06:05:48 +0000
+
+powerplay (0.2.0-1) unstable; urgency=medium
+
+  * First release for VitruvianOS: playback through V\OS's Media Kit.
+
+ -- idumych <19998719+idumych@users.noreply.github.com>  Mon, 02 Nov 2026 18:21:24 +0000

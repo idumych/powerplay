@@ -208,7 +208,7 @@ instead of `~/config/settings/PowerPlay`.
 | Part | State |
 |---|---|
 | Playback, playlist, equalizer, VU meter, Library, Winamp skins | Tested in 0.3.0 on every platform below (release notes, "Tested") |
-| Internet radio with station titles, stations, Radio menu, SomaFM channels, scripting | Tested in 0.3.0 on Haiku R1/beta6 x86_64 and Linux x86_64 |
+| Internet radio with station titles, stations, Radio menu, SomaFM channels, scripting | Tested in 0.3.0 on Haiku R1/beta6 x86_64, Renku OS arm64 (emulated) and Linux x86_64 |
 | Songs heard, recording, Deskbar title, dragging stations in and out, the tour | Tried on Haiku R1/beta6 x86_64 and Linux x86_64 while they were made; not part of the release checks |
 
 **Known limits.**

@@ -68,9 +68,9 @@ tar --xattrs --xattrs-include='user.*' --owner=0 --group=0 --numeric-owner \
 
 # 4. Docs
 cp LICENSE "$PKG/usr/share/doc/$APP_CMD/copyright"
-printf '%s (%s-%s) unstable; urgency=medium\n\n  * %s %s; see %s/releases.\n\n -- %s  %s\n' \
-	"$APP_CMD" "$VERSION" "$REVISION" "$APP_NAME" "$VERSION" "$HOMEPAGE" "$PACKAGER" \
-	"$(date -R -u -d "@$SOURCE_DATE_EPOCH")" | gzip -9n > "$PKG/usr/share/doc/$APP_CMD/changelog.Debian.gz"
+head -1 packaging/debian/changelog | grep -qF "($VERSION-$REVISION)" \
+	|| { echo "build-deb: packaging/debian/changelog has no $VERSION-$REVISION entry on top" >&2; exit 1; }
+gzip -9n -c packaging/debian/changelog > "$PKG/usr/share/doc/$APP_CMD/changelog.Debian.gz"
 [ ! -f README.md ] || gzip -9n -c README.md > "$PKG/usr/share/doc/$APP_CMD/README.md.gz"
 
 # 5. Control files
