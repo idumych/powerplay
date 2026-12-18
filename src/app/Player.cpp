@@ -325,9 +325,18 @@ Player::Close()
 		fPlaying = false;
 	}
 #ifndef APP_VOS
-	// The decoder may be waiting for the station
-	if (fStream != NULL)
+	// The decoder is most likely reading from the station. Cutting that
+	// read short makes Haiku's decoders print errors, so it's let finish
+	// (a station sends steadily); only a station that has stalled is cut.
+	if (fStream != NULL && fDecoder >= 0) {
+		fQuitDecoder = true;
+		release_sem(fWake);
+		thread_info info;
+		for (int i = 0; i < 150
+				&& get_thread_info(fDecoder, &info) == B_OK; i++)
+			snooze(10000);
 		fStream->Abort();
+	}
 #endif
 	_StopDecoder();
 
@@ -695,6 +704,11 @@ Player::_DecodeChunk(int64 chunk, float* into)
 	const int64 length = fCache->Length();
 	while (written < kChunkFrames) {
 		if (fReadFrames == 0) {
+			if (fQuitDecoder) {
+				// Closing: no more reads
+				more = false;
+				break;
+			}
 			if (length > 0 && fStreamFrame >= length) {
 				more = false;
 				break;
